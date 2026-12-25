@@ -1,0 +1,163 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "@xyflow/react/dist/style.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  /* Hex sRGB fallbacks */
+  --canvas: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-subtle: #F1F5F9;
+  --surface-elevated: #EFF6FF;
+  --border-hairline: rgba(15, 23, 42, 0.12);
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --brand-blue: #2563EB;
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
+}
+
+/* OKLCH Perceptually Uniform Light Palette */
+@supports (color: oklch(0.5 0.1 250)) {
+  :root {
+    --canvas: oklch(0.984 0.004 247);
+    --surface: oklch(1 0 0);
+    --surface-subtle: oklch(0.968 0.007 247);
+    --surface-elevated: oklch(0.965 0.02 252);
+    --border-hairline: oklch(0.25 0.02 255 / 0.12);
+    --text-primary: oklch(0.208 0.036 264);
+    --text-secondary: oklch(0.45 0.032 257);
+    --brand-blue: oklch(0.546 0.215 262);
+  }
+}
+
+/* Dark Mode Depth via Stepped Luminance Surfaces */
+.dark {
+  --canvas: #08101E;
+  --surface: #0F172A;
+  --surface-subtle: #162238;
+  --surface-elevated: #1E2E4A;
+  --border-hairline: rgba(241, 245, 249, 0.12);
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --brand-blue: #60A5FA;
+  color-scheme: dark;
+}
+
+@supports (color: oklch(0.5 0.1 250)) {
+  .dark {
+    --canvas: oklch(0.16 0.024 260);
+    --surface: oklch(0.205 0.028 260);
+    --surface-subtle: oklch(0.25 0.032 258);
+    --surface-elevated: oklch(0.295 0.038 256);
+    --border-hairline: oklch(0.95 0.01 255 / 0.12);
+    --text-primary: oklch(0.96 0.008 255);
+    --text-secondary: oklch(0.75 0.02 255);
+    --brand-blue: oklch(0.71 0.16 254);
+  }
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  transition: background-color 180ms var(--ease-standard), color 180ms var(--ease-standard);
+}
+
+/* WCAG 2.2 AA Visible Keyboard Focus */
+:focus-visible {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 2px;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--surface-subtle);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 6px;
+}
+
+/* React Flow Dark Mode Overrides */
+.dark .react-flow__controls button {
+  background-color: var(--surface) !important;
+  border-color: var(--border-hairline) !important;
+  color: var(--text-primary) !important;
+  fill: var(--text-primary) !important;
+}
+.dark .react-flow__minimap {
+  background-color: var(--surface) !important;
+}
+
+/* Smooth view transitions */
+.view-fade {
+  animation: fadeIn 0.2s var(--ease-standard);
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Architectural dot-grid backdrop for dark auth panel */
+.dot-grid-dark {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Animated SVG flow edges inside auth showcase */
+@keyframes dashFlow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.preview-edge-animated {
+  stroke-dasharray: 5 5;
+  animation: dashFlow 1.8s linear infinite;
+}
+
+/* Respect user reduced-motion preferences everywhere */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .preview-edge-animated,
+  .view-fade {
+    animation: none !important;
+  }
+}
+
+/* Clean print formatting */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+}

@@ -1,0 +1,221 @@
+-- Math → AI — Canonical Idempotent Postgres Schema with Strict Row Level Security (RLS)
+-- Safe to run on fresh projects and safe to re-run to upgrade existing deployments.
+
+create extension if not exists pgcrypto;
+
+-- 1. Profiles (1-to-1 with auth.users)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default '',
+  semester smallint not null default 5 check (semester between 1 and 8),
+  explanation_mode text not null default 'balanced' check (explanation_mode in ('intuition', 'balanced', 'exam')),
+  persona text not null default 'intuition_first' check (persona in ('intuition_first', 'builder', 'exam_sprint', 'pre_class')),
+  symbol_comfort text not null default 'comfortable' check (symbol_comfort in ('anxious', 'comfortable', 'proof_ready')),
+  last_concept_id text,
+  setup_done boolean not null default false,
+  learner_memory jsonb not null default '{}'::jsonb check (octet_length(learner_memory::text) <= 4096),
+  updated_at timestamptz not null default now()
+);
+
+-- Additive upgrade columns for existing deployments
+alter table public.profiles add column if not exists persona text not null default 'intuition_first';
+alter table public.profiles add column if not exists symbol_comfort text not null default 'comfortable';
+alter table public.profiles add column if not exists last_concept_id text;
+alter table public.profiles add column if not exists setup_done boolean not null default false;
+alter table public.profiles add column if not exists learner_memory jsonb not null default '{}'::jsonb;
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Users can view own profile" on public.profiles;
+create policy "Users can view own profile"
+  on public.profiles for select
+  using ((select auth.uid()) = id);
+
+drop policy if exists "Users can insert own profile" on public.profiles;
+create policy "Users can insert own profile"
+  on public.profiles for insert
+  with check ((select auth.uid()) = id);
+
+drop policy if exists "Users can update own profile" on public.profiles;
+create policy "Users can update own profile"
+  on public.profiles for update
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
+
+-- Auto-create profile row on new auth.users signup
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.profiles (id, display_name)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data ->> 'display_name', new.raw_user_meta_data ->> 'full_name', '')
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- 2. Concept Progress (Mastery Tags)
+create table if not exists public.concept_progress (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  status text not null check (status in ('refresh', 'getting_clear', 'solid')),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, concept_id)
+);
+
+alter table public.concept_progress enable row level security;
+
+drop policy if exists "Users can view own concept progress" on public.concept_progress;
+create policy "Users can view own concept progress"
+  on public.concept_progress for select
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can insert own concept progress" on public.concept_progress;
+create policy "Users can insert own concept progress"
+  on public.concept_progress for insert
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update own concept progress" on public.concept_progress;
+create policy "Users can update own concept progress"
+  on public.concept_progress for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete own concept progress" on public.concept_progress;
+create policy "Users can delete own concept progress"
+  on public.concept_progress for delete
+  using ((select auth.uid()) = user_id);
+
+-- 3. Weak Prerequisite Queue
+create table if not exists public.weak_prerequisites (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  root_id text not null,
+  source_quiz text not null default 'Readiness Check',
+  created_at timestamptz not null default now(),
+  unique (user_id, concept_id, root_id)
+);
+
+alter table public.weak_prerequisites enable row level security;
+
+drop policy if exists "Users can view own weak prerequisites" on public.weak_prerequisites;
+create policy "Users can view own weak prerequisites"
+  on public.weak_prerequisites for select
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can insert own weak prerequisites" on public.weak_prerequisites;
+create policy "Users can insert own weak prerequisites"
+  on public.weak_prerequisites for insert
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete own weak prerequisites" on public.weak_prerequisites;
+create policy "Users can delete own weak prerequisites"
+  on public.weak_prerequisites for delete
+  using ((select auth.uid()) = user_id);
+
+-- 4. Concept Notes (Personal Breakdowns)
+create table if not exists public.concept_notes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  body text not null check (char_length(body) <= 5000),
+  updated_at timestamptz not null default now(),
+  unique (user_id, concept_id)
+);
+
+alter table public.concept_notes enable row level security;
+
+drop policy if exists "Users can view own concept notes" on public.concept_notes;
+create policy "Users can view own concept notes"
+  on public.concept_notes for select
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can insert own concept notes" on public.concept_notes;
+create policy "Users can insert own concept notes"
+  on public.concept_notes for insert
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update own concept notes" on public.concept_notes;
+create policy "Users can update own concept notes"
+  on public.concept_notes for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete own concept notes" on public.concept_notes;
+create policy "Users can delete own concept notes"
+  on public.concept_notes for delete
+  using ((select auth.uid()) = user_id);
+
+-- 5. Learner Mistakes (Synced Recollection Log)
+create table if not exists public.learner_mistakes (
+  id text not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  root_id text not null,
+  question text not null,
+  chosen_option text not null,
+  correct_option text not null,
+  thinking_error text not null,
+  probable_assumption text not null default '',
+  created_at timestamptz not null default now(),
+  primary key (user_id, id)
+);
+
+alter table public.learner_mistakes enable row level security;
+
+drop policy if exists "Users can view own mistakes" on public.learner_mistakes;
+create policy "Users can view own mistakes"
+  on public.learner_mistakes for select
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can insert own mistakes" on public.learner_mistakes;
+create policy "Users can insert own mistakes"
+  on public.learner_mistakes for insert
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete own mistakes" on public.learner_mistakes;
+create policy "Users can delete own mistakes"
+  on public.learner_mistakes for delete
+  using ((select auth.uid()) = user_id);
+
+-- 6. Readiness / Caliber Attempts
+create table if not exists public.caliber_attempts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  self_level text not null,
+  score smallint not null,
+  total smallint not null,
+  tier_label text not null,
+  completed_at timestamptz not null default now(),
+  primary key (user_id, concept_id)
+);
+
+alter table public.caliber_attempts enable row level security;
+
+drop policy if exists "Users can view own caliber attempts" on public.caliber_attempts;
+create policy "Users can view own caliber attempts"
+  on public.caliber_attempts for select
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can upsert own caliber attempts" on public.caliber_attempts;
+create policy "Users can upsert own caliber attempts"
+  on public.caliber_attempts for insert
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update own caliber attempts" on public.caliber_attempts;
+create policy "Users can update own caliber attempts"
+  on public.caliber_attempts for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
