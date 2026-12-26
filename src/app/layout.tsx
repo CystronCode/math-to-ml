@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { DM_Sans, JetBrains_Mono, Newsreader } from 'next/font/google';
 import './globals.css';
 import { PortalProvider } from '@/components/PortalProvider';
 import { Navbar } from '@/components/Navbar';
@@ -8,16 +8,23 @@ import { GlobalModals } from '@/components/GlobalModals';
 import { CommandPalette } from '@/components/CommandPalette';
 import { BridgeCardModal } from '@/components/BridgeCardModal';
 
-const inter = Inter({
-  variable: '--font-inter',
+const dmSans = DM_Sans({
+  variable: '--font-dm-sans',
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600'],
+});
+
+const newsreader = Newsreader({
+  variable: '--font-newsreader',
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  style: ['normal', 'italic'],
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: '--font-jetbrains-mono',
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600'],
 });
 
 export const metadata: Metadata = {
@@ -26,7 +33,7 @@ export const metadata: Metadata = {
     template: '%s · Math → AI',
   },
   description:
-    'Interactive Sem 1–7 mathematics-to-machine-learning student workspace featuring 28 connected concepts, multi-parameter 2D/3D simulations, equation-to-NumPy breakdowns, and a style-aware AI tutor.',
+    'Interactive Sem 1–7 mathematics-to-machine-learning student workspace featuring 28 connected concepts, multi-parameter 2D/3D simulations, equation-to-NumPy breakdowns, and a study tutor.',
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('mathtoml:theme')||'system';var dark=t==='dark'||(t==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(dark){document.documentElement.classList.add('dark');}}catch(e){}})();`;
@@ -39,7 +46,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${dmSans.variable} ${newsreader.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>
@@ -48,7 +55,7 @@ export default function RootLayout({
       <body className="font-sans antialiased min-h-dvh flex flex-col bg-[var(--canvas)] text-[var(--text-primary)]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white focus:text-xs focus:font-semibold"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--accent)] focus:text-[var(--accent-ink)] focus:text-xs focus:font-medium"
         >
           Skip to main content
         </a>

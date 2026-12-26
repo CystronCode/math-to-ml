@@ -148,7 +148,7 @@ export function ThreeMathVisualizer({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B1120');
+    scene.background = new THREE.Color('#13161D');
 
     const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
     const updateCameraAndRender = () => {
@@ -413,21 +413,21 @@ export function ThreeMathVisualizer({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="3D presets">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="3D presets">
         {spec.presets.map((preset) => (
           <button
             key={preset.id}
             type="button"
             title={preset.summary}
             onClick={() => handlePreset(preset.id, preset.values)}
-            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-blue-500 text-xs font-medium text-[var(--text-primary)] transition"
+            className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
           >
             {preset.label}
           </button>
         ))}
       </div>
 
-      <div className="rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[#0B1120]">
+      <div className="rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[#13161D]">
         <div
           ref={mountRef}
           tabIndex={0}
@@ -454,27 +454,27 @@ export function ThreeMathVisualizer({
               nudgeOrbit(0, 0, 0.6);
             }
           }}
-          className="w-full h-[285px] focus-visible:ring-2 focus-visible:ring-blue-400"
+          className="w-full h-[285px]"
         />
-        <div className="px-3 py-2 bg-slate-950/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-slate-300">Drag or focus + Arrow keys to orbit</span>
-          <span aria-live="polite" className="font-mono font-semibold text-emerald-300">
+        <div className="px-3 py-2 bg-[#0F1218] border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="text-[#9EA5B5]">Drag or focus + Arrow keys to orbit</span>
+          <span aria-live="polite" className="font-mono font-medium text-[#67B89B]">
             {liveMetric}
           </span>
         </div>
       </div>
 
       {/* Primary Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
         {primaryParams.map((p) => {
           const val = params[p.key] ?? p.defaultValue;
           return (
             <label key={p.key} className="block space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {p.label} <span className="font-mono text-blue-600 dark:text-blue-400">({p.symbol})</span>
+                <span className="font-medium text-[var(--text-primary)]">
+                  {p.label} <span className="font-mono text-[var(--accent)]">({p.symbol})</span>
                 </span>
-                <span className="font-mono font-bold text-[var(--text-primary)] tabular-nums">
+                <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
                   {Number(val).toFixed(p.step < 1 ? 2 : 0)}
                   {p.unit ?? ''}
                 </span>
@@ -486,7 +486,7 @@ export function ThreeMathVisualizer({
                 step={p.step}
                 value={val}
                 onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                className="w-full accent-blue-600"
+                className="w-full accent-[var(--accent)]"
               />
               <span className="block text-xs text-[var(--text-secondary)]">{p.description}</span>
             </label>
@@ -495,30 +495,34 @@ export function ThreeMathVisualizer({
       </div>
 
       {secondaryParams.length > 0 && (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
           <button
             type="button"
             aria-expanded={showAllParams}
             onClick={() => setShowAllParams((prev) => !prev)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition"
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
             <span>All Parameters ({secondaryParams.length} additional knobs)</span>
-            {showAllParams ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            {showAllParams ? (
+              <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+            )}
           </button>
           {showAllParams && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
               {secondaryParams.map((p) => {
                 const val = params[p.key] ?? p.defaultValue;
                 return (
                   <label key={p.key} className="block space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-[var(--text-primary)]">
+                      <span className="font-medium text-[var(--text-primary)]">
                         {p.label}{' '}
-                        <span className="font-mono text-blue-600 dark:text-blue-400">
+                        <span className="font-mono text-[var(--accent)]">
                           ({p.symbol})
                         </span>
                       </span>
-                      <span className="font-mono font-bold text-[var(--text-primary)] tabular-nums">
+                      <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
                         {Number(val).toFixed(p.step < 1 ? 2 : 0)}
                         {p.unit ?? ''}
                       </span>
@@ -530,7 +534,7 @@ export function ThreeMathVisualizer({
                       step={p.step}
                       value={val}
                       onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                      className="w-full accent-blue-600"
+                      className="w-full accent-[var(--accent)]"
                     />
                     <span className="block text-xs text-[var(--text-secondary)]">{p.description}</span>
                   </label>

@@ -205,6 +205,17 @@ export type TutorProposedAction =
       topic: string;
     };
 
+export interface UserLearningContext {
+  displayName?: string;
+  year?: AcademicYear;
+  goal?: LearnerPersona;
+  solidConcepts?: string[];
+  refreshConcepts?: string[];
+  weakRoots?: string[];
+  recentMistakes?: string[];
+  lastConceptId?: string | null;
+}
+
 export interface TutorMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -212,6 +223,7 @@ export interface TutorMessage {
   actions?: TutorProposedAction[];
   appliedActionIds?: string[];
   fallbackUsed?: boolean;
+  blockedByGuardrail?: boolean;
   createdAt: string;
 }
 

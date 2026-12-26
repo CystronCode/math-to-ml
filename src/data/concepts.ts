@@ -1874,8 +1874,8 @@ export const PREVIEW_NODES = [
     id: 'chain',
     sem: 'Sem 1',
     label: 'Chain Rule',
-    badge: 'Sem 1 · Math Root',
-    badgeCls: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    badge: 'Sem 1 · Math root',
+    badgeCls: 'bg-[#2E221D] text-[#D68A66] border-[#6B4434]',
     eqLatex: '\\frac{dy}{dx} = \\frac{dy}{du} \\cdot \\frac{du}{dx}',
     code: 'dL_dw = dL_derr * derr_dw  # Chain rule',
     cap: 'Multiply local derivatives along every path from loss back to weights.',
@@ -1885,7 +1885,7 @@ export const PREVIEW_NODES = [
     sem: 'Sem 2',
     label: 'Jacobians',
     badge: 'Sem 2 · Multivariable',
-    badgeCls: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    badgeCls: 'bg-[#1E2C3B] text-[#6CA9D9] border-[#375775]',
     eqLatex: 'J_{ij} = \\frac{\\partial f_i}{\\partial x_j}',
     code: 'J = np.diag(s) - np.outer(s, s)',
     cap: 'Captures how every output vector element shifts per input nudge.',
@@ -1895,7 +1895,7 @@ export const PREVIEW_NODES = [
     sem: 'Sem 4',
     label: 'Grad Descent',
     badge: 'Sem 4 · Optimization',
-    badgeCls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+    badgeCls: 'bg-[#2D271B] text-[#D9AC5B] border-[#69542C]',
     eqLatex: '\\theta \\leftarrow \\theta - \\eta \\nabla L(\\theta)',
     code: 'w = w - lr * grad_loss(w)',
     cap: 'Steps downhill opposite the steepest uphill slope on the loss bowl.',
@@ -1904,8 +1904,8 @@ export const PREVIEW_NODES = [
     id: 'bp',
     sem: 'Sem 5',
     label: 'Backprop',
-    badge: 'Sem 5 · Deep Learning',
-    badgeCls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    badge: 'Sem 5 · Deep learning',
+    badgeCls: 'bg-[#1B2D28] text-[#67B89B] border-[#366B5A]',
     eqLatex: '\\delta^{[l]} = ((W^{[l+1]})^\\top \\delta^{[l+1]}) \\odot f^{\\prime}(z^{[l]})',
     code: 'dW = (delta @ a_prev.T) / batch_size',
     cap: 'Sends error backward in one cached sweep to update every weight.',
@@ -1914,22 +1914,22 @@ export const PREVIEW_NODES = [
 
 export const WORKFLOW_HIGHLIGHTS = [
   {
-    tag: 'TRACE LINEAGE',
-    title: 'Bidirectional Sem 1–7 Prerequisite Graph',
+    tag: 'Prerequisite graph',
+    title: 'Click any ML topic to isolate its Sem 1–4 math roots',
     detail:
-      'Click any AI/ML algorithm to highlight its upstream math roots in amber, or click a math foundation to see every downstream ML topic in emerald.',
+      'Selecting Transformers or Backpropagation highlights upstream calculus and linear algebra roots in terracotta, and downstream ML uses in sage.',
   },
   {
-    tag: 'MULTI-PARAMETER SIMS',
-    title: 'Interactive 2D & 3D Simulations',
+    tag: 'Live 2D & 3D plots',
+    title: 'Drag parameters to test stability and failure modes',
     detail:
-      'Test named scenarios or expand all underlying math parameters with live labeled axes, equations, and instant numeric feedback.',
+      'Push learning rate past 2/a to watch gradient descent diverge, or vary synergy weights to verify Shapley additivity on labeled axes.',
   },
   {
-    tag: 'AGENTIC TUTOR',
-    title: 'Style-Aware Tutor & Outside-Syllabus Bridges',
+    tag: 'Equation-to-NumPy sync',
+    title: 'Click a formula term to highlight the exact Python lines',
     detail:
-      'Ask follow-up doubts side-by-side with simulations, approve proposed presets or weak-root flags, and generate quick Bridge Cards for any math topic.',
+      'Inspect what library calls like nn.Linear or cross_entropy compute underneath, with a side-by-side tutor that proposes reversible presets.',
   },
 ] as const;
 

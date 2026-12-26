@@ -1,0 +1,334 @@
+'use client';
+
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Loader2, MessageSquare, RotateCcw, Send, X } from 'lucide-react';
+import { usePortal } from '@/components/PortalProvider';
+import { MathRichText } from '@/components/MathRichText';
+import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
+import type { TutorMessage, TutorProposedAction } from '@/lib/types';
+
+const THREAD_KEY = 'global-advisor';
+
+export function GlobalAdvisorDrawer() {
+  const router = useRouter();
+  const {
+    preferences,
+    progress,
+    weakQueue,
+    mistakes,
+    learnerMemory,
+    isOnline,
+    openOutsideTopicRequest,
+  } = usePortal();
+
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorThread(THREAD_KEY));
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    saveTutorThread(THREAD_KEY, messages);
+  }, [messages]);
+
+  useEffect(() => {
+    if (open) {
+      scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+    }
+  }, [messages, busy, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const userContext = useMemo(() => {
+    const solidConcepts = Object.entries(progress)
+      .filter(([, s]) => s === 'solid')
+      .map(([id]) => id);
+    const refreshConcepts = Object.entries(progress)
+      .filter(([, s]) => s === 'refresh')
+      .map(([id]) => id);
+    return {
+      displayName: preferences.displayName,
+      year: preferences.year,
+      goal: preferences.persona,
+      solidConcepts,
+      refreshConcepts,
+      weakRoots: weakQueue.map((w) => w.rootId),
+      recentMistakes: mistakes.slice(0, 4).map((m) => m.thinkingError.slice(0, 140)),
+      lastConceptId: preferences.lastConceptId ?? null,
+    };
+  }, [preferences, progress, weakQueue, mistakes]);
+
+  async function sendQuestion(rawText: string) {
+    const q = rawText.trim();
+    if (q.length < 2 || busy) return;
+
+    const userMsg: TutorMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: q,
+      createdAt: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setBusy(true);
+
+    try {
+      const history = messages.slice(-10).map((m) => ({
+        role: m.role,
+        content: m.content.slice(0, 750),
+      }));
+
+      const res = await fetch('/api/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          intent: 'advisor',
+          mode: learnerMemory.preferredDepth || preferences.mode,
+          question: q,
+          history,
+          learnerMemory,
+          userContext,
+          weakRoots: userContext.weakRoots,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        answer?: string;
+        actions?: TutorProposedAction[];
+        fallbackUsed?: boolean;
+        blockedByGuardrail?: boolean;
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `e-${Date.now()}`,
+            role: 'assistant',
+            content: data.error ?? 'Could not reach the Study Advisor right now.',
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: data.answer ?? 'No response returned.',
+          actions: Array.isArray(data.actions) ? data.actions : [],
+          fallbackUsed: Boolean(data.fallbackUsed),
+          blockedByGuardrail: Boolean(data.blockedByGuardrail),
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: 'assistant',
+          content:
+            'Network request failed. Your saved conversation history remains stored locally in this browser.',
+          fallbackUsed: true,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleAction(action: TutorProposedAction) {
+    if (action.type === 'jump_to_prereq') {
+      setOpen(false);
+      router.push(`/concept/${action.conceptId}`);
+    } else if (action.type === 'open_bridge_card') {
+      setOpen(false);
+      openOutsideTopicRequest(action.topic);
+    }
+  }
+
+  const quickPrompts = [
+    'Where should I start based on my current progress?',
+    'Where am I weak and what should I improve first?',
+    'When should I start Transformers or Backpropagation?',
+  ];
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open Math-to-AI Study Advisor"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[var(--text-primary)] text-[var(--canvas)] border border-[var(--border-hairline)] text-xs font-medium hover:opacity-90 transition-opacity duration-150 print:hidden"
+      >
+        <MessageSquare className="w-4 h-4" strokeWidth={1.75} />
+        <span>Ask AI Advisor</span>
+      </button>
+    );
+  }
+
+  return (
+    <aside
+      aria-label="Global Math-to-AI Study Advisor"
+      className="view-fade fixed bottom-6 right-6 z-50 w-[400px] max-w-[calc(100vw-32px)] h-[580px] max-h-[calc(100dvh-96px)] flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden print:hidden"
+    >
+      {/* Header */}
+      <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-[var(--text-primary)]">
+            Math → AI Study Advisor
+          </div>
+          <div className="text-xs text-[var(--text-secondary)] truncate">
+            {isOnline
+              ? 'Aware of your progress · Saves history locally'
+              : 'Offline mode · Local context advisor'}
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([]);
+                clearTutorThread(THREAD_KEY);
+              }}
+              aria-label="Clear saved conversation"
+              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
+            >
+              <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close Study Advisor"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+
+      {/* Live User Context Strip */}
+      <div className="px-4 py-2 border-b border-[var(--border-hairline)] bg-[var(--canvas)] font-mono text-[11px] text-[var(--text-secondary)] truncate">
+        Stage {preferences.year} · {userContext.solidConcepts.length} solid ·{' '}
+        {userContext.refreshConcepts.length} refresh · {userContext.weakRoots.length} flagged roots
+      </div>
+
+      {/* Messages */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+        {messages.length === 0 ? (
+          <div className="space-y-3">
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Ask where to start, how to study a concept, when to jump into a topic, or any
+              question about math applied in AI/ML. Off-topic requests are blocked.
+            </p>
+            <div className="space-y-2">
+              {quickPrompts.map((qp) => (
+                <button
+                  key={qp}
+                  type="button"
+                  onClick={() => void sendQuestion(qp)}
+                  className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-colors duration-150"
+                >
+                  {qp}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
+                msg.role === 'user'
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-6'
+                  : msg.blockedByGuardrail
+                    ? 'bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--text-primary)] mr-2'
+                    : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
+              }`}
+            >
+              <div className="whitespace-pre-wrap">
+                {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
+              </div>
+              {msg.fallbackUsed && (
+                <div className="text-[11px] font-mono text-[var(--amber)]">
+                  Local context-aware response
+                </div>
+              )}
+              {msg.actions && msg.actions.length > 0 && (
+                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-2">
+                  {msg.actions.map((act) => (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={() => handleAction(act)}
+                      className="w-full p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] hover:border-[var(--accent)] flex items-center justify-between gap-2 text-left transition-colors duration-150"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-medium text-[var(--text-primary)] truncate">
+                          {act.label}
+                        </div>
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {act.reason}
+                        </div>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))
+        )}
+        {busy && (
+          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
+            <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
+            <span>Checking your progress…</span>
+          </div>
+        )}
+      </div>
+
+      {/* Input */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void sendQuestion(input);
+        }}
+        className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] flex items-center gap-2"
+      >
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Ask where/how/when to start, or any math/AI doubt…"
+          aria-label="Ask Math-to-AI Study Advisor"
+          maxLength={800}
+          className="flex-1 h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
+        />
+        <button
+          type="submit"
+          disabled={busy || input.trim().length < 2}
+          aria-label="Send question"
+          className="h-10 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150"
+        >
+          <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span>Ask</span>
+        </button>
+      </form>
+    </aside>
+  );
+}

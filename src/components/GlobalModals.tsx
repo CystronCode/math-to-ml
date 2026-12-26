@@ -39,43 +39,43 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Study space preferences"
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <form
         onSubmit={handleSavePreferences}
-        className="bg-[var(--surface)] border border-[var(--border-hairline)] rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 max-h-[90dvh] overflow-y-auto"
+        className="view-fade bg-[var(--surface)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full p-6 space-y-6 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-semibold mb-2">
-              {user ? 'Synced to Your Account' : 'Saved Locally in Browser'}
-            </span>
-            <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              Personalize Your Pathway
+          <div className="space-y-1">
+            <div className="text-xs font-medium text-[var(--text-secondary)]">
+              {user ? 'Synced to your account' : 'Saved locally in this browser'}
+            </div>
+            <h2 className="text-2xl font-medium text-[var(--text-primary)]">
+              Study stage and goal
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">
-              Update your study stage or learning goal anytime to focus your starting pathway.
+            <p className="text-sm text-[var(--text-secondary)]">
+              Choose your semester focus to order your starting pathway without hiding any concepts.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close preferences"
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition"
+            className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
 
-        <div>
+        <div className="space-y-2">
           <label
             htmlFor="pref-display-name"
-            className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
+            className="block text-xs font-medium text-[var(--text-secondary)]"
           >
-            Display Name
+            Display name
           </label>
           <input
             id="pref-display-name"
@@ -84,13 +84,13 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             placeholder="e.g. Alex Rivera"
-            className="w-full sm:max-w-xs h-10 px-3 text-xs border border-[var(--border-hairline)] rounded-lg bg-[var(--surface-subtle)] text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="w-full sm:max-w-xs h-10 px-3 text-sm border border-[var(--border-strong)] rounded-lg bg-[var(--surface-subtle)] text-[var(--text-primary)]"
           />
         </div>
 
-        <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-            Study Stage (Sem 1–7)
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-[var(--text-secondary)]">
+            Study stage (Sem 1–7)
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {YEAR_OPTIONS.map((item) => (
@@ -98,45 +98,47 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
                 key={item.year}
                 type="button"
                 onClick={() => setDraftYear(item.year)}
-                className={`p-2.5 rounded-lg text-left border transition ${
+                className={`p-3 rounded-lg text-left border transition-colors duration-150 ${
                   draftYear === item.year
-                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                    : 'bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-blue-400'
+                    ? 'bg-[var(--accent-soft)] text-[var(--text-primary)] border-[var(--accent)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <div className="text-xs font-bold">{item.label}</div>
-                <div className="text-[11px] font-mono opacity-85">{item.sems}</div>
+                <div className="text-xs font-medium">{item.label}</div>
+                <div className="text-[11px] font-mono text-[var(--text-secondary)] mt-0.5">
+                  {item.sems}
+                </div>
               </button>
             ))}
           </div>
         </div>
 
-        <div>
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-            Primary Study Goal
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-[var(--text-secondary)]">
+            Primary study goal
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {(
               [
                 {
                   id: 'intuition_first',
-                  title: 'Understanding Mathematical Logic',
-                  desc: 'Unpack the black box: see why the math proves and drives ML behavior.',
+                  title: 'Mathematical reasoning',
+                  desc: 'See how each theorem governs training and inference in ML.',
                 },
                 {
                   id: 'builder',
-                  title: 'Translating Math into ML Code',
-                  desc: 'Map equations directly to NumPy implementations line by line.',
+                  title: 'Equations to NumPy code',
+                  desc: 'Map every formula term directly to tensor shapes and array ops.',
                 },
                 {
                   id: 'exam_sprint',
-                  title: 'Exam & Derivation Preparation',
-                  desc: 'Step-by-step derivations, key formulas, and conceptual traps.',
+                  title: 'Derivations and exam checks',
+                  desc: 'Step-by-step derivations, invariants, and common misconception checks.',
                 },
                 {
                   id: 'pre_class',
-                  title: 'Revising Core Math Foundations',
-                  desc: 'Strengthen calculus, linear algebra, and probability roots.',
+                  title: 'Core math revision',
+                  desc: 'Refresh linear algebra, multivariable calculus, and probability roots.',
                 },
               ] as const
             ).map((g) => (
@@ -144,33 +146,33 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
                 key={g.id}
                 type="button"
                 onClick={() => setDraftPersona(g.id)}
-                className={`p-3 rounded-lg border text-left transition ${
+                className={`p-3 rounded-lg border text-left transition-colors duration-150 ${
                   draftPersona === g.id
-                    ? 'border-2 border-blue-600 bg-blue-50/70 dark:bg-blue-950/40'
-                    : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-blue-400'
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]'
                 }`}
               >
-                <div className="text-xs font-bold text-[var(--text-primary)]">{g.title}</div>
-                <p className="text-xs text-[var(--text-secondary)] mt-0.5">{g.desc}</p>
+                <div className="text-xs font-medium text-[var(--text-primary)]">{g.title}</div>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">{g.desc}</p>
               </button>
             ))}
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-hairline)]">
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--border-hairline)]">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-primary)]"
+            className="h-10 px-4 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={savingPrefs}
-            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+            className="h-10 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium transition-colors duration-150"
           >
-            {savingPrefs ? 'Saving…' : 'Save Preferences'}
+            {savingPrefs ? 'Saving…' : 'Save preferences'}
           </button>
         </div>
       </form>
@@ -199,14 +201,14 @@ export function GlobalModals() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white border border-white/10 shadow-xl flex items-center gap-3 text-xs font-medium"
+          className="view-fade fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-lg bg-[var(--text-primary)] text-[var(--canvas)] border border-[var(--border-hairline)] flex items-center gap-3 text-xs font-medium"
         >
           <span>{toast.message}</span>
           {toast.action && (
             <button
               type="button"
               onClick={toast.action.onClick}
-              className="px-2 py-0.5 rounded bg-blue-500 hover:bg-blue-400 text-white font-semibold transition"
+              className="px-2 py-1 rounded bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-medium transition-colors duration-150"
             >
               {toast.action.label}
             </button>

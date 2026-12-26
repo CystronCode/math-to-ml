@@ -16,7 +16,7 @@ export async function generateMetadata({
   }
   return {
     title: `${concept.title} — ${concept.track}`,
-    description: `${concept.summary} Explore interactive 2D/3D simulations, KaTeX derivations, NumPy code breakdowns, and a style-aware AI tutor.`,
+    description: `${concept.summary} Explore interactive 2D/3D simulations, KaTeX derivations, NumPy code breakdowns, and a study tutor.`,
   };
 }
 
@@ -36,7 +36,7 @@ export default async function ConceptPage({
       fallback={
         <div
           aria-busy="true"
-          className="h-[520px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 animate-pulse"
+          className="h-[520px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6"
         />
       }
     >

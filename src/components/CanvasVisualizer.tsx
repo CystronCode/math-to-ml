@@ -615,7 +615,7 @@ export function CanvasVisualizer({
         { label: 'Total Δf', val: res.delta, color: palette.accent },
       ];
       const maxAbs = Math.max(1.5, ...items.map((it) => Math.abs(it.val)));
-      const zeroY = h * 0.68;
+      const zeroY = h * 0.62;
       const padX = 28;
       const slot = (w - padX * 2) / items.length;
       const bw = Math.min(46, slot - 12);
@@ -627,17 +627,17 @@ export function CanvasVisualizer({
       ctx.stroke();
 
       items.forEach((it, idx) => {
-        const bh = (Math.abs(it.val) / maxAbs) * (h * 0.44);
+        const bh = (Math.abs(it.val) / maxAbs) * (h * 0.40);
         const x = padX + idx * slot + (slot - bw) / 2;
         const y = it.val >= 0 ? zeroY - bh : zeroY;
         ctx.fillStyle = it.color;
         ctx.fillRect(x, y, bw, Math.max(3, bh));
         ctx.fillStyle = palette.text;
-        ctx.font = '600 10px ui-monospace, monospace';
+        ctx.font = '500 10px ui-monospace, monospace';
         ctx.textAlign = 'center';
-        ctx.fillText(it.val.toFixed(2), x + bw / 2, it.val >= 0 ? y - 5 : y + bh + 12);
+        ctx.fillText(it.val.toFixed(2), x + bw / 2, it.val >= 0 ? y - 6 : y + bh + 12);
         ctx.fillStyle = palette.textMuted;
-        ctx.fillText(it.label, x + bw / 2, h - 10);
+        ctx.fillText(it.label, x + bw / 2, h - 22);
       });
       ctx.textAlign = 'left';
       drawAxisLabels(spec.axes.x, spec.axes.y);
@@ -729,40 +729,40 @@ export function CanvasVisualizer({
   const secondaryParams = spec.params.filter((p) => !p.primary);
 
   const legendDotColor = (role: string) => {
-    if (role === 'primary') return 'bg-blue-500';
-    if (role === 'secondary') return 'bg-emerald-500';
-    if (role === 'accent') return 'bg-amber-500';
-    if (role === 'danger') return 'bg-rose-500';
-    return 'bg-slate-400';
+    if (role === 'primary') return 'bg-[var(--accent)]';
+    if (role === 'secondary') return 'bg-[var(--sage)]';
+    if (role === 'accent') return 'bg-[var(--terra)]';
+    if (role === 'danger') return 'bg-[var(--crimson)]';
+    return 'bg-[var(--text-faint)]';
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Header & Governing Equation */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-xs font-bold text-[var(--text-primary)]">{spec.title}</div>
+          <div className="text-sm font-medium text-[var(--text-primary)]">{spec.title}</div>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">{spec.subtitle}</p>
         </div>
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--text-primary)] transition"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
           <span>Reset</span>
         </button>
       </div>
 
       {/* Named 1-Click Scenario Presets */}
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Simulation presets">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Simulation presets">
         {spec.presets.map((preset) => (
           <button
             key={preset.id}
             type="button"
             title={preset.summary}
             onClick={() => handlePreset(preset.id, preset.values)}
-            className="px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 text-xs font-medium text-[var(--text-primary)] transition"
+            className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
           >
             {preset.label}
           </button>
@@ -770,25 +770,25 @@ export function CanvasVisualizer({
       </div>
 
       {/* Canvas Surface */}
-      <div className="rounded-xl border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface)]">
+      <div className="rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface)]">
         <canvas
           ref={canvasRef}
           role="img"
           aria-label={`${spec.title}. ${readout}`}
-          className="w-full h-[230px] block"
+          className="w-full h-[240px] block"
         />
         <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
             {spec.legend.map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-full ${legendDotColor(item.role)}`} />
+                <span className={`w-2 h-2 rounded-[2px] ${legendDotColor(item.role)}`} />
                 <span>{item.label}</span>
               </span>
             ))}
           </div>
           <div
             aria-live="polite"
-            className="font-mono text-xs font-semibold text-blue-700 dark:text-blue-300"
+            className="font-mono text-xs font-medium text-[var(--accent)]"
           >
             {readout}
           </div>
@@ -801,16 +801,16 @@ export function CanvasVisualizer({
       </div>
 
       {/* Primary Parameters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
         {primaryParams.map((p) => {
           const val = params[p.key] ?? p.defaultValue;
           return (
             <label key={p.key} className="block space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  {p.label} <span className="font-mono text-blue-600 dark:text-blue-400">({p.symbol})</span>
+                <span className="font-medium text-[var(--text-primary)]">
+                  {p.label} <span className="font-mono text-[var(--accent)]">({p.symbol})</span>
                 </span>
-                <span className="font-mono font-bold text-[var(--text-primary)] tabular-nums">
+                <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
                   {Number(val).toFixed(p.step < 1 ? 2 : 0)}
                   {p.unit ?? ''}
                 </span>
@@ -822,7 +822,7 @@ export function CanvasVisualizer({
                 step={p.step}
                 value={val}
                 onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                className="w-full accent-blue-600"
+                className="w-full accent-[var(--accent)]"
               />
               <span className="block text-xs text-[var(--text-secondary)] leading-snug">
                 {p.description}
@@ -834,36 +834,36 @@ export function CanvasVisualizer({
 
       {/* Expandable All Parameters Drawer */}
       {secondaryParams.length > 0 && (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
           <button
             type="button"
             aria-expanded={showAllParams}
             onClick={() => setShowAllParams((prev) => !prev)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition"
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
             <span>
               All Parameters ({secondaryParams.length} additional math knobs)
             </span>
             {showAllParams ? (
-              <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" />
+              <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
             ) : (
-              <ChevronDown className="w-4 h-4 text-[var(--text-secondary)]" />
+              <ChevronDown className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
             )}
           </button>
           {showAllParams && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
               {secondaryParams.map((p) => {
                 const val = params[p.key] ?? p.defaultValue;
                 return (
                   <label key={p.key} className="block space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[var(--text-primary)]">
+                      <span className="font-medium text-[var(--text-primary)]">
                         {p.label}{' '}
-                        <span className="font-mono text-blue-600 dark:text-blue-400">
+                        <span className="font-mono text-[var(--accent)]">
                           ({p.symbol})
                         </span>
                       </span>
-                      <span className="font-mono font-bold text-[var(--text-primary)] tabular-nums">
+                      <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
                         {Number(val).toFixed(p.step < 1 ? 2 : 0)}
                         {p.unit ?? ''}
                       </span>
@@ -875,7 +875,7 @@ export function CanvasVisualizer({
                       step={p.step}
                       value={val}
                       onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                      className="w-full accent-blue-600"
+                      className="w-full accent-[var(--accent)]"
                     />
                     <span className="block text-xs text-[var(--text-secondary)] leading-snug">
                       {p.description}

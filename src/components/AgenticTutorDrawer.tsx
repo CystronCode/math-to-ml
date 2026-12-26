@@ -3,13 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Brain,
   Check,
   Loader2,
   RotateCcw,
   Send,
   Settings2,
-  Sparkles,
   Trash2,
   Undo2,
   X,
@@ -18,6 +16,7 @@ import type { Concept, LearnerMemoryProfile, TutorMessage, TutorProposedAction }
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
 import { CONCEPT_MAP } from '@/data/concepts';
+import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
 
 interface AgenticTutorDrawerProps {
   concept: Concept;
@@ -43,6 +42,8 @@ export function AgenticTutorDrawer({
   const router = useRouter();
   const {
     preferences,
+    progress,
+    mistakes,
     weakQueue,
     learnerMemory,
     isOnline,
@@ -54,12 +55,16 @@ export function AgenticTutorDrawer({
     showToast,
   } = usePortal();
 
-  const [messages, setMessages] = useState<TutorMessage[]>([]);
+  const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorThread(concept.id));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [undoMap, setUndoMap] = useState<Record<string, () => void>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    saveTutorThread(concept.id, messages);
+  }, [concept.id, messages]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
@@ -95,6 +100,20 @@ export function AgenticTutorDrawer({
           question: q,
           history,
           learnerMemory,
+          userContext: {
+            displayName: preferences.displayName,
+            year: preferences.year,
+            goal: preferences.persona,
+            solidConcepts: Object.entries(progress)
+              .filter(([, s]) => s === 'solid')
+              .map(([id]) => id),
+            refreshConcepts: Object.entries(progress)
+              .filter(([, s]) => s === 'refresh')
+              .map(([id]) => id),
+            weakRoots: weakQueue.map((w) => w.rootId),
+            recentMistakes: mistakes.slice(0, 4).map((m) => m.thinkingError.slice(0, 140)),
+            lastConceptId: concept.id,
+          },
           simParams,
           weakRoots: weakQueue.slice(0, 6).map((w) => w.rootId),
         }),
@@ -237,22 +256,17 @@ export function AgenticTutorDrawer({
 
   return (
     <aside
-      aria-label="Agentic Math-to-ML Tutor"
-      className="fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[600px] lg:max-h-[calc(100dvh-116px)] lg:sticky lg:top-[84px] flex flex-col rounded-t-2xl lg:rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] shadow-2xl lg:shadow-sm overflow-hidden"
+      aria-label="Math-to-ML Study Tutor"
+      className="view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[600px] lg:max-h-[calc(100dvh-112px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden"
     >
-      {/* Header */}
+      {/* Quiet Editorial Drawer Header (No Icon Tile) */}
       <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
-            <Sparkles className="w-3.5 h-3.5" />
+        <div className="min-w-0">
+          <div className="text-sm font-medium text-[var(--text-primary)] truncate">
+            AI Study Tutor
           </div>
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-              AI Study Tutor
-            </div>
-            <div className="text-[11px] text-[var(--text-secondary)] truncate">
-              {isOnline ? 'Remembers your style · Apply/Undo actions' : 'Offline local helper'}
-            </div>
+          <div className="text-xs text-[var(--text-secondary)] truncate">
+            {isOnline ? 'Renders LaTeX · Reversible preset suggestions' : 'Offline local helper'}
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -261,47 +275,46 @@ export function AgenticTutorDrawer({
             onClick={() => setMemoryOpen((s) => !s)}
             aria-expanded={memoryOpen}
             title="View or edit Tutor Style Memory"
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
               memoryOpen
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]'
+                : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
             }`}
           >
-            <Settings2 className="w-3.5 h-3.5" />
+            <Settings2 className="w-4 h-4" strokeWidth={1.75} />
             <span>Memory</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close AI Tutor drawer"
-            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition"
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.75} />
           </button>
         </div>
       </div>
 
       {/* Editable Learner Style Memory Panel */}
       {memoryOpen && (
-        <div className="p-3.5 border-b border-[var(--border-hairline)] bg-blue-50/60 dark:bg-blue-950/30 space-y-3 text-xs">
+        <div className="p-4 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-              <Brain className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <span className="font-medium text-[var(--text-primary)]">
               What the Tutor Remembers About Your Style
             </span>
             <button
               type="button"
               onClick={() => void resetLearnerMemory()}
-              className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 hover:underline font-semibold"
+              className="inline-flex items-center gap-1 text-[var(--crimson)] hover:underline font-medium"
             >
-              <Trash2 className="w-3 h-3" />
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               Reset
             </button>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="block font-semibold text-[var(--text-secondary)]">Depth</span>
+              <span className="block font-medium text-[var(--text-secondary)]">Depth</span>
               <select
                 value={learnerMemory.preferredDepth}
                 onChange={(e) =>
@@ -309,7 +322,7 @@ export function AgenticTutorDrawer({
                     preferredDepth: e.target.value as LearnerMemoryProfile['preferredDepth'],
                   })
                 }
-                className="w-full px-2 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
+                className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
               >
                 <option value="intuition">Plain Intuition</option>
                 <option value="balanced">Balanced Math + ML</option>
@@ -317,7 +330,7 @@ export function AgenticTutorDrawer({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="block font-semibold text-[var(--text-secondary)]">Analogy Style</span>
+              <span className="block font-medium text-[var(--text-secondary)]">Analogy style</span>
               <select
                 value={learnerMemory.analogyDomain}
                 onChange={(e) =>
@@ -325,7 +338,7 @@ export function AgenticTutorDrawer({
                     analogyDomain: e.target.value as LearnerMemoryProfile['analogyDomain'],
                   })
                 }
-                className="w-full px-2 py-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
+                className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
               >
                 <option value="visual_geometry">Visual Geometry</option>
                 <option value="code_first">Code &amp; Arrays First</option>
@@ -337,12 +350,12 @@ export function AgenticTutorDrawer({
 
           {learnerMemory.recurringPatterns.length > 0 && (
             <div className="space-y-1">
-              <div className="font-semibold text-[var(--text-secondary)]">Observed Patterns</div>
+              <div className="font-medium text-[var(--text-secondary)]">Observed patterns</div>
               <div className="flex flex-wrap gap-1.5">
                 {learnerMemory.recurringPatterns.map((pat) => (
                   <span
                     key={pat}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)]"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)]"
                   >
                     <span>{pat}</span>
                     <button
@@ -350,10 +363,12 @@ export function AgenticTutorDrawer({
                       aria-label={`Remove pattern ${pat}`}
                       onClick={() =>
                         void updateLearnerMemory({
-                          recurringPatterns: learnerMemory.recurringPatterns.filter((p) => p !== pat),
+                          recurringPatterns: learnerMemory.recurringPatterns.filter(
+                            (p) => p !== pat
+                          ),
                         })
                       }
-                      className="text-[var(--text-secondary)] hover:text-rose-600"
+                      className="text-[var(--text-secondary)] hover:text-[var(--crimson)]"
                     >
                       ×
                     </button>
@@ -370,17 +385,18 @@ export function AgenticTutorDrawer({
         {messages.length === 0 ? (
           <div className="space-y-3">
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Ask any follow-up about <strong className="text-[var(--text-primary)]">{concept.title}</strong>,
-              share your own derivation to verify, or ask for a live simulation experiment. Proposed
-              actions always wait for your click.
+              Ask a follow-up question about{' '}
+              <strong className="font-medium text-[var(--text-primary)]">{concept.title}</strong>,
+              check a derivation, or request a simulation experiment. Suggested parameter changes
+              always wait for your click.
             </p>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {quickPrompts.map((qp) => (
                 <button
                   key={qp}
                   type="button"
                   onClick={() => void sendQuestion(qp)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-blue-500 text-xs text-[var(--text-primary)] transition"
+                  className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-colors duration-150"
                 >
                   {qp}
                 </button>
@@ -391,9 +407,9 @@ export function AgenticTutorDrawer({
           messages.map((msg) => (
             <div
               key={msg.id}
-              className={`rounded-xl p-3 text-xs leading-relaxed space-y-2 ${
+              className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
                 msg.role === 'user'
-                  ? 'bg-blue-600 text-white ml-6'
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-6'
                   : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
               }`}
             >
@@ -402,14 +418,14 @@ export function AgenticTutorDrawer({
               </div>
 
               {msg.fallbackUsed && (
-                <div className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
+                <div className="text-[11px] font-mono text-[var(--amber)]">
                   Local study helper response
                 </div>
               )}
 
               {/* Explicit Propose-Then-Confirm Action Cards */}
               {msg.actions && msg.actions.length > 0 && (
-                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-2">
                   {msg.actions.map((act) => {
                     const isApplied = msg.appliedActionIds?.includes(act.id);
                     return (
@@ -418,7 +434,7 @@ export function AgenticTutorDrawer({
                         className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold text-[var(--text-primary)] truncate">
+                          <div className="font-medium text-[var(--text-primary)] truncate">
                             {act.label}
                           </div>
                           <div className="text-[11px] text-[var(--text-secondary)]">
@@ -429,18 +445,18 @@ export function AgenticTutorDrawer({
                           <button
                             type="button"
                             onClick={() => undoAction(msg.id, act.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--text-primary)] shrink-0"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] shrink-0"
                           >
-                            <Undo2 className="w-3 h-3" />
+                            <Undo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                             Undo
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => void applyAction(msg.id, act)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shrink-0 transition"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium shrink-0 transition-colors duration-150"
                           >
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
                             Apply
                           </button>
                         )}
@@ -455,8 +471,8 @@ export function AgenticTutorDrawer({
 
         {busy && (
           <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-            <span>Thinking with your study profile…</span>
+            <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
+            <span>Drafting response…</span>
           </div>
         )}
       </div>
@@ -477,15 +493,15 @@ export function AgenticTutorDrawer({
             placeholder="Ask a doubt or share your approach…"
             aria-label="Ask AI Study Tutor"
             maxLength={600}
-            className="flex-1 h-10 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="flex-1 h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
           />
           <button
             type="submit"
             disabled={busy || input.trim().length < 2}
             aria-label="Send question"
-            className="h-10 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            className="h-10 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150"
           >
-            <Send className="w-3.5 h-3.5" />
+            <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>Ask</span>
           </button>
         </div>
@@ -493,10 +509,13 @@ export function AgenticTutorDrawer({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => setMessages([])}
+              onClick={() => {
+                setMessages([]);
+                clearTutorThread(concept.id);
+              }}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
-              <RotateCcw className="w-3 h-3" />
+              <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
               Clear thread
             </button>
           </div>

@@ -92,16 +92,28 @@ export const tutorHistoryItemSchema = z.object({
   content: z.string().trim().min(1).max(800),
 });
 
+export const userLearningContextSchema = z.object({
+  displayName: z.string().trim().max(60).optional(),
+  year: academicYearSchema.optional(),
+  goal: learnerPersonaSchema.optional(),
+  solidConcepts: z.array(z.string().max(64)).max(28).optional(),
+  refreshConcepts: z.array(z.string().max(64)).max(28).optional(),
+  weakRoots: z.array(z.string().max(64)).max(12).optional(),
+  recentMistakes: z.array(z.string().max(180)).max(6).optional(),
+  lastConceptId: z.string().max(64).nullable().optional(),
+});
+
 export const explainRequestSchema = z.object({
-  intent: z.enum(['tutor', 'bridge_card']).default('tutor'),
+  intent: z.enum(['tutor', 'bridge_card', 'advisor']).default('tutor'),
   conceptId: z.string().trim().min(1).max(64).optional(),
   outsideTopic: z.string().trim().min(2).max(120).optional(),
   mode: explanationModeSchema.default('balanced'),
-  question: z.string().trim().min(2, 'Enter a question of at least 2 characters.').max(600),
-  history: z.array(tutorHistoryItemSchema).max(6).optional(),
+  question: z.string().trim().min(2, 'Enter a question of at least 2 characters.').max(800),
+  history: z.array(tutorHistoryItemSchema).max(12).optional(),
   learnerMemory: learnerMemorySchema.optional(),
+  userContext: userLearningContextSchema.optional(),
   simParams: z.record(z.string().max(32), z.number().finite()).optional(),
-  weakRoots: z.array(z.string().max(64)).max(6).optional(),
+  weakRoots: z.array(z.string().max(64)).max(12).optional(),
 });
 
 export const tutorProposedActionSchema = z.discriminatedUnion('type', [

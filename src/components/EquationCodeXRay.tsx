@@ -14,19 +14,22 @@ interface EquationCodeXRayProps {
 
 const ACCENTS = [
   {
-    pill: 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-200 border-blue-200 dark:border-blue-800',
-    pillActive: 'bg-blue-600 text-white border-blue-600',
-    lineBg: 'bg-blue-500/20 border-l-2 border-blue-400',
+    pill: 'bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--terra-border)]',
+    pillActive: 'bg-[var(--terra-soft)] text-[var(--text-primary)] border-[var(--terra)]',
+    lineBg: 'bg-[#9E4E2E]/25 border-l-2 border-[#D68A66]',
+    badge: 'text-[var(--terra)]',
   },
   {
-    pill: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800',
-    pillActive: 'bg-emerald-600 text-white border-emerald-600',
-    lineBg: 'bg-emerald-500/20 border-l-2 border-emerald-400',
+    pill: 'bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--accent-border)]',
+    pillActive: 'bg-[var(--accent-soft)] text-[var(--text-primary)] border-[var(--accent)]',
+    lineBg: 'bg-[#235D88]/28 border-l-2 border-[#6CA9D9]',
+    badge: 'text-[var(--accent)]',
   },
   {
-    pill: 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800',
-    pillActive: 'bg-amber-600 text-white border-amber-600',
-    lineBg: 'bg-amber-500/20 border-l-2 border-amber-400',
+    pill: 'bg-[var(--surface-subtle)] text-[var(--text-primary)] border-[var(--border-hairline)] hover:border-[var(--sage-border)]',
+    pillActive: 'bg-[var(--sage-soft)] text-[var(--text-primary)] border-[var(--sage)]',
+    lineBg: 'bg-[#2C735B]/25 border-l-2 border-[#67B89B]',
+    badge: 'text-[var(--sage)]',
   },
 ] as const;
 
@@ -75,21 +78,23 @@ export function EquationCodeXRay({
     <div className="space-y-4">
       {/* What Happens Behind High-Level Library Calls */}
       {shortcut && (
-        <div className="rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-800/70 p-4 space-y-2">
+        <div className="rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--accent)] p-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+            <span className="text-xs font-medium text-[var(--accent)]">
               Behind the ML Library Call
             </span>
-            <code className="px-2.5 py-1 rounded-md bg-slate-900 text-emerald-300 font-mono text-xs border border-slate-700">
+            <code className="px-2 py-1 rounded bg-[var(--code-bg)] text-[var(--code-ink)] font-mono text-xs border border-[var(--border-hairline)]">
               {shortcut.call}
             </code>
           </div>
-          <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
-            <strong>What it hides:</strong> <MathRichText text={shortcut.hides} />
+          <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+            <strong className="font-medium">What it hides:</strong>{' '}
+            <MathRichText text={shortcut.hides} />
           </p>
           {shortcut.underTheHood && (
-            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              <strong>Under the hood:</strong> <MathRichText text={shortcut.underTheHood} />
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              <strong className="font-medium text-[var(--text-primary)]">Under the hood:</strong>{' '}
+              <MathRichText text={shortcut.underTheHood} />
             </p>
           )}
         </div>
@@ -97,19 +102,23 @@ export function EquationCodeXRay({
 
       {/* Interactive Semantic Step-to-Code X-Ray */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-4">
+        <div className="lg:col-span-5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                Math Building Blocks
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                Math building blocks
               </span>
               <button
                 type="button"
                 onClick={() => setShowFormal((s) => !s)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
               >
-                {showFormal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                <span>{showFormal ? 'Hide Equation' : 'Show Equation'}</span>
+                {showFormal ? (
+                  <EyeOff className="w-4 h-4" strokeWidth={1.75} />
+                ) : (
+                  <Eye className="w-4 h-4" strokeWidth={1.75} />
+                )}
+                <span>{showFormal ? 'Hide equation' : 'Show equation'}</span>
               </button>
             </div>
 
@@ -118,9 +127,11 @@ export function EquationCodeXRay({
                 <KaTeXFormula latex={concept.mlLatex} displayMode={true} />
               </div>
             ) : (
-              <div className="rounded-lg bg-blue-50/60 dark:bg-blue-950/35 border border-blue-200 dark:border-blue-800 p-3 text-xs text-blue-950 dark:text-blue-100 leading-relaxed">
-                <strong>Plain-English view active.</strong> Select any step below to highlight its
-                exact NumPy lines.
+              <div className="rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] p-3 text-xs text-[var(--text-secondary)] leading-relaxed">
+                <strong className="font-medium text-[var(--text-primary)]">
+                  Plain-English view active.
+                </strong>{' '}
+                Select any step below to highlight its exact NumPy lines.
               </div>
             )}
 
@@ -135,22 +146,22 @@ export function EquationCodeXRay({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setActiveIdx(idx)}
-                    className={`w-full text-left p-3 rounded-lg border text-xs transition ${
+                    className={`w-full text-left p-3 rounded-lg border text-xs transition-colors duration-150 ${
                       isSelected ? a.pillActive : a.pill
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 font-bold">
+                    <div className="flex items-center justify-between gap-2 font-medium">
                       <span>
                         <MathRichText text={block.title} />
                       </span>
                       {mappedLines.length > 0 && (
-                        <span className="font-mono text-[11px] opacity-85 shrink-0">
+                        <span className={`font-mono text-[11px] shrink-0 ${a.badge}`}>
                           L{mappedLines[0]}
                           {mappedLines.length > 1 ? `–${mappedLines[mappedLines.length - 1]}` : ''}
                         </span>
                       )}
                     </div>
-                    <div className={`mt-1 leading-relaxed ${isSelected ? 'opacity-95' : 'opacity-85'}`}>
+                    <div className="mt-1 leading-relaxed text-[var(--text-secondary)]">
                       <MathRichText text={block.desc} />
                     </div>
                   </button>
@@ -162,7 +173,7 @@ export function EquationCodeXRay({
           {activeBlock && (
             <div className="pt-3 border-t border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
               Highlighted lines correspond to{' '}
-              <strong className="text-[var(--text-primary)]">
+              <strong className="font-medium text-[var(--text-primary)]">
                 <MathRichText text={activeBlock.title} />
               </strong>
               .
@@ -170,17 +181,21 @@ export function EquationCodeXRay({
           )}
         </div>
 
-        <div className="lg:col-span-7 rounded-xl overflow-hidden border border-slate-800 bg-[#0B1120] text-slate-100 flex flex-col">
-          <div className="px-4 py-2.5 bg-slate-950/80 border-b border-white/10 flex items-center justify-between gap-2">
-            <span className="font-mono text-xs font-semibold text-slate-300">
+        <div className="lg:col-span-7 rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[var(--code-bg)] text-[var(--code-ink)] flex flex-col">
+          <div className="px-4 py-2 border-b border-white/10 flex items-center justify-between gap-2">
+            <span className="font-mono text-xs text-[var(--code-muted)]">
               {concept.id}_from_scratch.py · NumPy
             </span>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200 transition"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-xs font-medium text-[var(--code-ink)] transition-colors duration-150"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-[#67B89B]" strokeWidth={1.75} />
+              ) : (
+                <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
               <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
@@ -191,19 +206,19 @@ export function EquationCodeXRay({
               return (
                 <div
                   key={lineNum}
-                  className={`flex items-start gap-3 px-2 py-0.5 rounded-sm transition ${
-                    isHighlighted ? accent.lineBg : 'opacity-80'
+                  className={`flex items-start gap-3 px-2 py-0.5 rounded-[4px] transition-colors duration-150 ${
+                    isHighlighted ? accent.lineBg : 'opacity-75'
                   }`}
                 >
-                  <span className="w-6 text-right select-none text-slate-500 shrink-0 tabular-nums">
+                  <span className="w-6 text-right select-none text-[var(--code-muted)] shrink-0 tabular-nums">
                     {lineNum}
                   </span>
-                  <span className="whitespace-pre text-slate-100">{line || ' '}</span>
+                  <span className="whitespace-pre text-[var(--code-ink)]">{line || ' '}</span>
                 </div>
               );
             })}
           </div>
-          <div className="px-4 py-2.5 bg-slate-950/70 border-t border-white/10 text-xs text-slate-300">
+          <div className="px-4 py-3 border-t border-white/10 text-xs text-[var(--code-muted)]">
             <MathRichText text={concept.codeNotes} />
           </div>
         </div>

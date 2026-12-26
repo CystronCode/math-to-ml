@@ -14,7 +14,7 @@ export default function MapPage() {
       fallback={
         <div
           aria-busy="true"
-          className="h-[540px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 animate-pulse"
+          className="h-[540px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6"
         />
       }
     >

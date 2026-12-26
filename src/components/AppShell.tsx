@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AlertTriangle, WifiOff, X } from 'lucide-react';
 import { MotionConfig } from 'framer-motion';
 import { usePortal } from '@/components/PortalProvider';
+import { GlobalAdvisorDrawer } from '@/components/GlobalAdvisorDrawer';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -33,22 +34,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  const isConceptPage = pathname.startsWith('/concept/');
+
   return (
     <MotionConfig reducedMotion="user">
       <main
         id="main-content"
-        className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-6"
+        className="flex-1 max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-8"
       >
         {!isOnline && (
           <div
             role="status"
             aria-live="polite"
-            className="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-xs text-amber-950 dark:text-amber-100 flex items-center gap-2.5"
+            className="mb-6 px-4 py-3 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-xs text-[var(--text-primary)] flex items-center gap-3"
           >
-            <WifiOff className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <WifiOff className="w-4 h-4 shrink-0 text-[var(--amber)]" strokeWidth={1.75} />
             <span>
-              <strong>Offline mode:</strong> All 28 Sem 1–7 concepts, 2D/3D simulations, local
-              notes, and offline tutor hints remain available. Cloud sync and live AI calls resume
+              <strong className="font-medium">Offline mode:</strong> All 28 Sem 1–7 concepts, 2D/3D
+              simulations, local notes, and offline tutor hints remain available. Cloud sync resumes
               when reconnected.
             </span>
           </div>
@@ -57,25 +60,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {syncError && (
           <div
             role="alert"
-            className="mb-4 px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-100 flex items-center justify-between gap-3"
+            className="mb-6 px-4 py-3 rounded-xl bg-[var(--crimson-soft)] border border-[var(--crimson-border)] text-xs text-[var(--text-primary)] flex items-center justify-between gap-3"
           >
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              <AlertTriangle className="w-4 h-4 shrink-0 text-[var(--crimson)]" strokeWidth={1.75} />
               <span>{syncError}</span>
             </div>
             <button
               type="button"
               onClick={clearSyncError}
               aria-label="Dismiss sync error"
-              className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-900/60 transition"
+              className="p-1 rounded hover:bg-[var(--surface)] transition-colors duration-150"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         )}
 
         {children}
       </main>
+      {!isConceptPage && <GlobalAdvisorDrawer />}
     </MotionConfig>
   );
 }

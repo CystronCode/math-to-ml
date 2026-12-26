@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import {
   CONCEPTS,
   PREVIEW_NODES,
@@ -47,8 +47,8 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
   const [onbYear, setOnbYear] = useState<AcademicYear>(preferences.year || 3);
   const [onbGoal, setOnbGoal] = useState<LearnerPersona>(preferences.persona || 'intuition_first');
 
+  // Strictly user-driven selection (zero autonomous timers)
   const [previewIdx, setPreviewIdx] = useState(0);
-  const [previewPaused, setPreviewPaused] = useState(false);
   const [highlightIdx, setHighlightIdx] = useState(0);
 
   // Reactively advance post-OAuth onboarding or password-recovery completion once user hydrates
@@ -67,21 +67,6 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
       return () => clearTimeout(t);
     }
   }, [user, mode, preferences.setupDone, flowStep]);
-
-  useEffect(() => {
-    if (previewPaused) return;
-    const t = setInterval(() => {
-      setPreviewIdx((prev) => (prev + 1) % PREVIEW_NODES.length);
-    }, 4500);
-    return () => clearInterval(t);
-  }, [previewPaused]);
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setHighlightIdx((prev) => (prev + 1) % WORKFLOW_HIGHLIGHTS.length);
-    }, 6000);
-    return () => clearInterval(t);
-  }, []);
 
   const strength = getPasswordStrength(password);
   const activePreview = PREVIEW_NODES[previewIdx] ?? PREVIEW_NODES[0];
@@ -236,42 +221,47 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
       setupDone: true,
     });
     setBusy(false);
-    showToast(`Pathway calibrated for ${yearInfo.label}`);
+    showToast(`Pathway set for ${yearInfo.label}`);
     router.push('/map');
   }
 
-  const strengthColors = ['bg-rose-500', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-500'];
+  const strengthColors = [
+    'bg-[var(--crimson)]',
+    'bg-[var(--amber)]',
+    'bg-[var(--accent)]',
+    'bg-[var(--sage)]',
+  ];
 
   return (
-    <div className="min-h-dvh w-full grid grid-cols-1 lg:grid-cols-2 bg-[var(--surface)]">
-      {/* LEFT PANEL */}
-      <div className="flex flex-col justify-between bg-[var(--surface)] px-6 sm:px-10 py-8 min-h-dvh">
-        <div className="flex items-center justify-between max-w-[440px] w-full mx-auto">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
-              <ArrowRight className="w-4 h-4" strokeWidth={2.4} />
+    <div className="min-h-dvh w-full grid grid-cols-1 lg:grid-cols-2 bg-[var(--canvas)]">
+      {/* LEFT PANEL: Quiet Archival Paper Auth Column */}
+      <div className="flex flex-col justify-between bg-[var(--surface)] lg:border-r border-[var(--border-hairline)] px-6 sm:px-8 py-8 min-h-dvh">
+        <div className="flex items-center justify-between max-w-[432px] w-full mx-auto">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-[6px] bg-[var(--text-primary)] text-[var(--canvas)] font-mono text-xs font-medium flex items-center justify-center tracking-tight">
+              M→
             </div>
-            <span className="text-sm font-bold text-[var(--text-primary)] tracking-tight">
+            <span className="font-display text-lg font-medium text-[var(--text-primary)]">
               Math → AI
             </span>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-secondary)]">
-            Sem 1–7 Bridge
+          <span className="text-xs font-mono text-[var(--text-secondary)]">
+            Sem 1–7 curriculum
           </span>
         </div>
 
-        {/* Compact mobile preview banner so smaller screens see portal purpose */}
-        <div className="lg:hidden max-w-[420px] w-full mx-auto mt-5 p-3.5 rounded-xl bg-slate-900 text-slate-100 border border-slate-800 space-y-1.5">
-          <div className="text-xs font-bold text-blue-300">
-            Understand the math inside machine learning
+        {/* Compact mobile summary so smaller viewports see portal scope */}
+        <div className="lg:hidden max-w-[432px] w-full mx-auto mt-6 p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] space-y-2">
+          <div className="font-display text-base font-medium text-[var(--text-primary)]">
+            Trace every ML algorithm back to its undergraduate math
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            {CONCEPTS.length} interactive Sem 1–7 concepts with multi-parameter 2D/3D simulations,
-            code breakdowns, and a style-aware AI tutor.
+          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+            {CONCEPTS.length} connected Sem 1–7 concepts with 2D/3D plots, equation-to-NumPy
+            breakdowns, and prerequisite tracing.
           </p>
         </div>
 
-        <div className="w-full max-w-[420px] mx-auto my-8 space-y-5">
+        <div className="w-full max-w-[432px] mx-auto my-8 space-y-6">
           {/* Recovery Step: Set New Password from reset link */}
           {flowStep === 'recovery' && (
             <form
@@ -279,22 +269,20 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               className="space-y-4 view-fade"
               noValidate
             >
-              <div>
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  Password Recovery
-                </span>
-                <h1 className="text-xl font-bold text-[var(--text-primary)] mt-1">
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-[var(--accent)]">Password recovery</span>
+                <h1 className="text-2xl font-medium text-[var(--text-primary)]">
                   Choose a new password
                 </h1>
-                <p className="text-xs text-[var(--text-secondary)] mt-1">
+                <p className="text-sm text-[var(--text-secondary)]">
                   Enter and confirm your new password to finish resetting your account.
                 </p>
               </div>
-              <div className="space-y-3">
-                <div>
+              <div className="space-y-4">
+                <div className="space-y-1">
                   <label
                     htmlFor="rec-pw"
-                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                    className="block text-xs font-medium text-[var(--text-primary)]"
                   >
                     New password
                   </label>
@@ -304,13 +292,13 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)]"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="rec-pw2"
-                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                    className="block text-xs font-medium text-[var(--text-primary)]"
                   >
                     Confirm new password
                   </label>
@@ -320,14 +308,14 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat new password"
-                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)]"
                   />
                 </div>
               </div>
               {errorMsg && (
                 <div
                   role="alert"
-                  className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200"
+                  className="p-3 rounded-lg bg-[var(--crimson-soft)] border border-[var(--crimson-border)] text-xs text-[var(--crimson)]"
                 >
                   {errorMsg}
                 </div>
@@ -335,9 +323,9 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
+                className="w-full h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors duration-150"
               >
-                {busy ? 'Updating…' : 'Update Password & Open Portal →'}
+                {busy ? 'Updating…' : 'Update password and open portal'}
               </button>
             </form>
           )}
@@ -349,23 +337,23 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               className="space-y-4 view-fade"
               noValidate
             >
-              <div>
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  Optional Security Step
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-[var(--accent)]">
+                  Optional security step
                 </span>
-                <h1 className="text-xl font-bold text-[var(--text-primary)] mt-1">
+                <h1 className="text-2xl font-medium text-[var(--text-primary)]">
                   Add a backup password
                 </h1>
-                <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  You signed in with Google. You can optionally set a backup email password or skip
-                  straight into setup.
+                <p className="text-sm text-[var(--text-secondary)]">
+                  You signed in with Google. Set a backup email password or skip directly to study
+                  setup.
                 </p>
               </div>
-              <div className="space-y-3">
-                <div>
+              <div className="space-y-4">
+                <div className="space-y-1">
                   <label
                     htmlFor="oauth-pw"
-                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                    className="block text-xs font-medium text-[var(--text-primary)]"
                   >
                     Password
                   </label>
@@ -375,13 +363,13 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="At least 8 characters"
-                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)]"
                   />
                 </div>
-                <div>
+                <div className="space-y-1">
                   <label
                     htmlFor="oauth-pw2"
-                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                    className="block text-xs font-medium text-[var(--text-primary)]"
                   >
                     Confirm password
                   </label>
@@ -391,14 +379,14 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat password"
-                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)]"
                   />
                 </div>
               </div>
               {errorMsg && (
                 <div
                   role="alert"
-                  className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200"
+                  className="p-3 rounded-lg bg-[var(--crimson-soft)] border border-[var(--crimson-border)] text-xs text-[var(--crimson)]"
                 >
                   {errorMsg}
                 </div>
@@ -407,9 +395,9 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
+                  className="w-full h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors duration-150"
                 >
-                  {busy ? 'Saving…' : 'Save Backup Password & Continue →'}
+                  {busy ? 'Saving…' : 'Save backup password and continue'}
                 </button>
                 <button
                   type="button"
@@ -417,7 +405,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     setErrorMsg(null);
                     setFlowStep('details');
                   }}
-                  className="w-full h-10 rounded-lg border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] transition"
+                  className="w-full h-11 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
                 >
                   Skip for now
                 </button>
@@ -428,24 +416,23 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
           {/* Onboarding Step 1: Name + Stage */}
           {flowStep === 'details' && (
             <div className="space-y-4 view-fade">
-              <div>
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  Step 1 of 2 · Study Profile
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-[var(--accent)]">
+                  Step 1 of 2 · Study profile
                 </span>
-                <h1 className="text-xl font-bold text-[var(--text-primary)] mt-1">
+                <h1 className="text-2xl font-medium text-[var(--text-primary)]">
                   Set your starting stage
                 </h1>
-                <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  Pick your preferred name and learning stage so we highlight the most relevant
-                  concepts first.
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Choose your display name and semester focus to order your starting pathway.
                 </p>
               </div>
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="onb-name"
-                  className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                  className="block text-xs font-medium text-[var(--text-primary)]"
                 >
-                  Display Name
+                  Display name
                 </label>
                 <input
                   id="onb-name"
@@ -454,12 +441,12 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                   value={onbName}
                   onChange={(e) => setOnbName(e.target.value)}
                   placeholder="e.g. Alex Rivera"
-                  className="w-full h-11 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)]"
                 />
               </div>
-              <div>
-                <div className="text-xs font-semibold text-[var(--text-primary)] mb-2">
-                  Which stage matches your current study focus?
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-[var(--text-primary)]">
+                  Which stage matches your current courses?
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {YEAR_OPTIONS.map((item) => (
@@ -467,17 +454,19 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                       key={item.year}
                       type="button"
                       onClick={() => setOnbYear(item.year)}
-                      className={`p-3 rounded-lg border text-left transition ${
+                      className={`p-3 rounded-lg border text-left transition-colors duration-150 ${
                         onbYear === item.year
-                          ? 'border-2 border-blue-600 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-100'
-                          : 'border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)]'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-[var(--text-primary)]'
                       }`}
                     >
-                      <div className="text-xs font-bold">
+                      <div className="text-xs font-medium">
                         {item.label}{' '}
-                        <span className="font-mono text-xs opacity-75">({item.sems})</span>
+                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                          ({item.sems})
+                        </span>
                       </div>
-                      <div className="text-xs opacity-80 mt-0.5">{item.focus}</div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-1">{item.focus}</div>
                     </button>
                   ))}
                 </div>
@@ -485,7 +474,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               {errorMsg && (
                 <div
                   role="alert"
-                  className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200"
+                  className="p-3 rounded-lg bg-[var(--crimson-soft)] border border-[var(--crimson-border)] text-xs text-[var(--crimson)]"
                 >
                   {errorMsg}
                 </div>
@@ -500,7 +489,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                   setErrorMsg(null);
                   setFlowStep('goal');
                 }}
-                className="w-full h-11 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 text-white text-sm font-semibold transition"
+                className="w-full h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors duration-150"
               >
                 Continue →
               </button>
@@ -510,39 +499,39 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
           {/* Onboarding Step 2: Goal */}
           {flowStep === 'goal' && (
             <div className="space-y-4 view-fade">
-              <div>
-                <span className="font-mono text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                  Step 2 of 2 · Study Goal
+              <div className="space-y-1">
+                <span className="text-xs font-medium text-[var(--accent)]">
+                  Step 2 of 2 · Study goal
                 </span>
-                <h1 className="text-xl font-bold text-[var(--text-primary)] mt-1">
-                  What is your primary goal right now?
+                <h1 className="text-2xl font-medium text-[var(--text-primary)]">
+                  Primary focus right now
                 </h1>
-                <p className="text-xs text-[var(--text-secondary)] mt-1">
-                  This sets your default explanation style. You can switch anytime.
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Sets your default explanation depth. You can switch anytime inside a concept.
                 </p>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {(
                   [
                     {
                       id: 'intuition_first',
-                      title: 'Understanding Mathematical Logic',
-                      desc: 'Unpack the black box: see why the math proves and drives ML behavior.',
+                      title: 'Mathematical reasoning',
+                      desc: 'See how each theorem governs training and inference in ML.',
                     },
                     {
                       id: 'builder',
-                      title: 'Translating Math into ML Code',
-                      desc: 'Map equations directly to NumPy implementations line by line.',
+                      title: 'Equations to NumPy code',
+                      desc: 'Map every formula term directly to tensor shapes and array ops.',
                     },
                     {
                       id: 'exam_sprint',
-                      title: 'Exam & Derivation Preparation',
-                      desc: 'Step-by-step derivations, key formulas, and common exam traps.',
+                      title: 'Derivations and exam checks',
+                      desc: 'Step-by-step derivations, invariants, and misconception traps.',
                     },
                     {
                       id: 'pre_class',
-                      title: 'Revising Core Math Foundations',
-                      desc: 'Catch up on calculus, linear algebra, and probability roots.',
+                      title: 'Core math revision',
+                      desc: 'Refresh linear algebra, calculus, and probability prerequisites.',
                     },
                   ] as const
                 ).map((g) => (
@@ -550,49 +539,58 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     key={g.id}
                     type="button"
                     onClick={() => setOnbGoal(g.id)}
-                    className={`w-full p-3.5 rounded-lg border text-left transition ${
+                    className={`w-full p-3 rounded-lg border text-left transition-colors duration-150 ${
                       onbGoal === g.id
-                        ? 'border-2 border-blue-600 bg-blue-50/70 dark:bg-blue-950/40'
-                        : 'border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)]'
                     }`}
                   >
-                    <div className="text-xs font-bold text-[var(--text-primary)]">{g.title}</div>
-                    <p className="text-xs text-[var(--text-secondary)] mt-0.5">{g.desc}</p>
+                    <div className="text-xs font-medium text-[var(--text-primary)]">{g.title}</div>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">{g.desc}</p>
                   </button>
                 ))}
               </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleCompleteOnboarding}
-                className="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
-              >
-                {busy ? 'Building your pathway…' : 'Open Student Portal →'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setFlowStep('details')}
+                  className="h-11 px-4 rounded-lg border border-[var(--border-strong)] text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+                >
+                  ← Back
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleCompleteOnboarding}
+                  className="flex-1 h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-sm font-medium transition-colors duration-150"
+                >
+                  {busy ? 'Opening portal…' : 'Open Student Portal →'}
+                </button>
+              </div>
             </div>
           )}
 
           {/* Main Auth Screen */}
           {flowStep === 'auth' && (
-            <div className="space-y-5 view-fade">
+            <div className="space-y-6 view-fade">
               {mode !== 'reset' ? (
-                <div className="grid grid-cols-2 p-1 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs font-semibold">
+                <div className="grid grid-cols-2 p-1 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs font-medium">
                   <Link
                     href="/login"
-                    className={`py-2 rounded-md text-center transition ${
+                    className={`py-2 rounded-lg text-center transition-colors duration-150 ${
                       mode === 'signin'
-                        ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-sm'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                     }`}
                   >
                     Sign in
                   </Link>
                   <Link
                     href="/signup"
-                    className={`py-2 rounded-md text-center transition ${
+                    className={`py-2 rounded-lg text-center transition-colors duration-150 ${
                       mode === 'signup'
-                        ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-sm'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                     }`}
                   >
                     Create account
@@ -601,25 +599,25 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               ) : (
                 <Link
                   href="/login"
-                  className="inline-block text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                  className="inline-block text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
                 >
                   ← Back to sign in
                 </Link>
               )}
 
-              <div>
-                <h1 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
+              <div className="space-y-2">
+                <h1 className="text-3xl font-medium text-[var(--text-primary)] leading-tight">
                   {mode === 'signin'
-                    ? 'Welcome back'
+                    ? 'Sign in to your workspace'
                     : mode === 'signup'
-                      ? 'Create your Math → AI account'
+                      ? 'Create your study account'
                       : 'Reset your password'}
                 </h1>
-                <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1.5 leading-relaxed">
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
                   {mode === 'signin'
-                    ? 'Sign in to sync your Math → ML pathway, notes, and tutor style memory across devices.'
+                    ? 'Sync your Sem 1–7 concept mastery, personal notes, and saved bridge cards across devices.'
                     : mode === 'signup'
-                      ? 'Sign up to build and sync your personalized Math → ML learning pathway.'
+                      ? 'Save your semester progress, prerequisite review queue, and notes across browsers.'
                       : 'Enter your email address to receive a password reset link.'}
                 </p>
               </div>
@@ -629,14 +627,14 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                   <button
                     type="button"
                     onClick={handleGoogleOAuth}
-                    className="w-full h-11 px-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] shadow-sm flex items-center justify-center gap-2.5 text-xs sm:text-sm font-semibold text-[var(--text-primary)] transition"
+                    className="w-full h-11 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] flex items-center justify-center gap-2 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150"
                   >
                     <span>Continue with Google</span>
                   </button>
                   <div className="relative flex items-center py-1">
                     <div className="flex-grow border-t border-[var(--border-hairline)]" />
-                    <span className="px-3 text-xs font-mono font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                      Or with email &amp; password
+                    <span className="px-3 text-xs text-[var(--text-secondary)]">
+                      Or use email and password
                     </span>
                     <div className="flex-grow border-t border-[var(--border-hairline)]" />
                   </div>
@@ -644,26 +642,29 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
               )}
 
               {!status.supabaseConfigured && (
-                <div className="p-3.5 rounded-lg bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-xs text-blue-950 dark:text-blue-100 space-y-2">
-                  <div>
-                    <strong>Guest Mode active:</strong> Progress, study notes, tutor style memory,
-                    and outside-syllabus Bridge Cards save automatically in this browser.
-                  </div>
+                <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] space-y-2">
+                  <p className="leading-relaxed text-[var(--text-secondary)]">
+                    <strong className="font-medium text-[var(--text-primary)]">
+                      Guest mode active:
+                    </strong>{' '}
+                    Concept mastery, notes, and outside-syllabus bridge cards save locally in this
+                    browser.
+                  </p>
                   <button
                     type="button"
                     onClick={() => setFlowStep('details')}
-                    className="inline-block font-semibold text-blue-700 dark:text-blue-300 hover:underline"
+                    className="inline-block text-xs font-medium text-[var(--accent)] hover:underline"
                   >
-                    Personalize &amp; Enter Portal →
+                    Choose stage and enter portal →
                   </button>
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
-                <div>
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <div className="space-y-1">
                   <label
                     htmlFor="auth-email"
-                    className="block text-xs font-semibold text-[var(--text-primary)] mb-1"
+                    className="block text-xs font-medium text-[var(--text-primary)]"
                   >
                     Email address
                   </label>
@@ -674,23 +675,23 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full h-11 px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-blue-500 transition"
+                    className="w-full h-11 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-colors duration-150"
                   />
                 </div>
 
                 {mode !== 'reset' && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <label
                         htmlFor="auth-password"
-                        className="text-xs font-semibold text-[var(--text-primary)]"
+                        className="text-xs font-medium text-[var(--text-primary)]"
                       >
                         Password
                       </label>
                       {mode === 'signin' && (
                         <Link
                           href="/reset-password"
-                          className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline transition"
+                          className="text-xs font-medium text-[var(--accent)] hover:underline transition-colors duration-150"
                         >
                           Forgot password?
                         </Link>
@@ -706,35 +707,39 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                         placeholder={
                           mode === 'signup' ? 'At least 8 characters' : 'Enter your password'
                         }
-                        className="w-full h-11 pl-3.5 pr-11 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus-visible:ring-2 focus-visible:ring-blue-500 transition"
+                        className="w-full h-11 pl-3 pr-11 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-colors duration-150"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPw((s) => !s)}
                         aria-label={showPw ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
                       >
-                        {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        {showPw ? (
+                          <EyeOff className="w-4 h-4" strokeWidth={1.75} />
+                        ) : (
+                          <Eye className="w-4 h-4" strokeWidth={1.75} />
+                        )}
                       </button>
                     </div>
 
                     {mode === 'signup' && (
                       <div className="pt-1 space-y-1">
-                        <div className="grid grid-cols-4 gap-1.5">
+                        <div className="grid grid-cols-4 gap-2">
                           {[1, 2, 3, 4].map((seg) => (
                             <div
                               key={seg}
-                              className={`h-1 rounded-full transition ${
+                              className={`h-1 rounded ${
                                 seg <= strength.score
                                   ? strengthColors[Math.max(0, strength.score - 1)]
-                                  : 'bg-slate-200 dark:bg-slate-700'
+                                  : 'bg-[var(--border-hairline)]'
                               }`}
                             />
                           ))}
                         </div>
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-[var(--text-secondary)]">Password strength</span>
-                          <span className="font-semibold text-[var(--text-primary)]">
+                          <span className="font-medium text-[var(--text-primary)]">
                             {strength.label}
                           </span>
                         </div>
@@ -746,7 +751,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                 {errorMsg && (
                   <div
                     role="alert"
-                    className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-medium text-rose-700 dark:text-rose-200"
+                    className="p-3 rounded-lg bg-[var(--crimson-soft)] border border-[var(--crimson-border)] text-xs font-medium text-[var(--crimson)]"
                   >
                     {errorMsg}
                   </div>
@@ -755,7 +760,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                 {successMsg && (
                   <div
                     role="status"
-                    className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-medium text-emerald-800 dark:text-emerald-200"
+                    className="p-3 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] text-xs font-medium text-[var(--sage)]"
                   >
                     {successMsg}
                   </div>
@@ -764,14 +769,14 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full h-11 rounded-lg bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-60 text-white text-sm font-semibold shadow-sm flex items-center justify-center gap-2 transition"
+                  className="w-full h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-ink)] text-sm font-medium flex items-center justify-center gap-2 transition-colors duration-150"
                 >
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />}
                   <span>
                     {mode === 'reset'
                       ? 'Send reset instructions'
                       : mode === 'signup'
-                        ? 'Create account & continue'
+                        ? 'Create account and continue'
                         : 'Sign in to Math → AI'}
                   </span>
                 </button>
@@ -780,8 +785,9 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
           )}
         </div>
 
-        <div className="max-w-[420px] w-full mx-auto text-xs text-[var(--text-secondary)] text-center leading-relaxed">
-          Standalone student portal for understanding mathematics inside ML. No ads, no grades.
+        <div className="max-w-[432px] w-full mx-auto text-xs text-[var(--text-secondary)] text-left leading-relaxed">
+          Standalone undergraduate reference for mathematics inside machine learning. No ads, no
+          grades.
           {status.contactUrl && (
             <>
               {' · '}
@@ -791,53 +797,43 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                 rel="noopener noreferrer"
                 className="text-[var(--text-primary)] hover:underline font-medium"
               >
-                Feedback / Issues
+                Feedback &amp; issues
               </a>
             </>
           )}
         </div>
       </div>
 
-      {/* RIGHT PANEL: Dark Architectural Showcase */}
-      <div className="relative hidden lg:flex flex-col justify-between bg-[#0B1120] dot-grid-dark text-white p-10 xl:p-14 overflow-hidden">
-        <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-blue-600/20 blur-[110px]" />
-        <div className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-emerald-600/15 blur-[110px]" />
-
-        <div className="relative z-10 max-w-xl space-y-4">
-          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs font-mono font-medium text-blue-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            Math → AI · Conceptual ML Bridge
-          </span>
-          <h2 className="text-3xl xl:text-4xl font-bold tracking-tight leading-[1.16] text-white">
-            Understand the mathematics inside ML — not just the library calls.
+      {/* RIGHT PANEL: Focal Moment — Interactive Backpropagation Bridge Specimen on Static Obsidian Dot-Grid */}
+      <div className="hidden lg:flex flex-col justify-between bg-[#13161D] dot-grid-dark text-[#EEECE7] p-8 xl:p-12">
+        <div className="max-w-xl space-y-4">
+          <h2 className="font-display text-4xl font-normal tracking-tight leading-[1.12] text-[#EEECE7]">
+            Trace every ML algorithm back to the undergraduate math that drives it.
           </h2>
-          <p className="text-sm text-slate-300 leading-relaxed max-w-lg">
-            See where each equation appears in modern ML, test every simulation parameter in 2D and
-            3D, trace the exact NumPy lines behind library shortcuts, and ask a style-aware AI tutor.
+          <p className="text-sm text-[#9EA5B5] leading-relaxed max-w-lg">
+            Inspect {CONCEPTS.length} connected Sem 1–7 concepts and {TOTAL_EDGES} prerequisite
+            links with interactive 2D/3D plots and synchronized equation-to-NumPy breakdowns.
           </p>
         </div>
 
-        <div className="relative z-10 my-8 rounded-xl border border-white/10 bg-slate-900/80 backdrop-blur-xl shadow-2xl overflow-hidden max-w-xl w-full">
-          <div className="px-4 py-2.5 bg-slate-950/60 border-b border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
-            </div>
-            <span className="font-mono text-xs text-slate-400">backprop-bridge.map</span>
-            <span className="font-mono text-xs text-emerald-400">interactive</span>
+        {/* Authentic Interactive App Specimen (Zero Blurred Orbs, Zero Glow, Zero Fake Window Dots) */}
+        <div className="my-8 rounded-xl border border-white/10 bg-[#1A1E27] overflow-hidden max-w-xl w-full">
+          <div className="px-4 py-3 bg-[#161922] border-b border-white/10 flex items-center justify-between text-xs">
+            <span className="font-mono text-[#EEECE7]">Lineage specimen · Backpropagation</span>
+            <span className="font-mono text-[#9EA5B5]">Click any stage</span>
           </div>
 
-          <div className="p-5 space-y-4">
+          <div className="p-4 space-y-4">
             <div className="grid grid-cols-4 gap-2 items-center relative">
               <svg
                 className="absolute inset-0 w-full h-full pointer-events-none"
                 viewBox="0 0 400 60"
                 preserveAspectRatio="none"
+                aria-hidden="true"
               >
-                <path d="M 85 30 L 120 30" stroke="#D97706" strokeWidth="2" className="preview-edge-animated" />
-                <path d="M 188 30 L 220 30" stroke="#3B82F6" strokeWidth="2" className="preview-edge-animated" />
-                <path d="M 290 30 L 320 30" stroke="#10B981" strokeWidth="2" className="preview-edge-animated" />
+                <line x1="88" y1="30" x2="114" y2="30" stroke="#D68A66" strokeWidth="1.5" strokeOpacity="0.6" />
+                <line x1="188" y1="30" x2="214" y2="30" stroke="#6CA9D9" strokeWidth="1.5" strokeOpacity="0.6" />
+                <line x1="288" y1="30" x2="314" y2="30" stroke="#67B89B" strokeWidth="1.5" strokeOpacity="0.6" />
               </svg>
               {PREVIEW_NODES.map((n, i) => {
                 const active = i === previewIdx;
@@ -845,77 +841,65 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                   <button
                     key={n.id}
                     type="button"
-                    onClick={() => {
-                      setPreviewIdx(i);
-                      setPreviewPaused(true);
-                    }}
-                    className={`relative z-10 p-2 rounded-lg border text-left transition ${
+                    aria-pressed={active}
+                    onClick={() => setPreviewIdx(i)}
+                    className={`relative z-10 p-2 rounded-lg border text-left transition-colors duration-150 ${
                       active
-                        ? 'bg-blue-600/25 border-blue-400 text-white shadow-lg shadow-blue-900/40'
-                        : 'bg-slate-800/80 border-white/10 text-slate-300 hover:bg-slate-800'
+                        ? 'bg-[#232D3B] border-[#6CA9D9] text-[#EEECE7]'
+                        : 'bg-[#161922] border-white/10 text-[#9EA5B5] hover:border-white/20 hover:text-[#EEECE7]'
                     }`}
                   >
-                    <div className="font-mono text-xs opacity-75">{n.sem}</div>
-                    <div className="text-xs font-bold truncate">{n.label}</div>
+                    <div className="font-mono text-[11px] opacity-80">{n.sem}</div>
+                    <div className="text-xs font-medium truncate mt-0.5">{n.label}</div>
                   </button>
                 );
               })}
             </div>
 
-            <div className="rounded-xl bg-slate-950/90 border border-white/10 p-4 space-y-2.5">
+            <div className="rounded-lg bg-[#12151C] border border-white/10 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span
-                  className={`font-mono text-xs font-semibold px-2 py-0.5 rounded border ${activePreview.badgeCls}`}
+                  className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded border ${activePreview.badgeCls}`}
                 >
                   {activePreview.badge}
                 </span>
-                <span className="text-xs font-bold text-white">{activePreview.label}</span>
+                <span className="text-xs font-medium text-[#EEECE7]">{activePreview.label}</span>
               </div>
-              <div className="text-xs text-blue-200 bg-white/5 px-3 py-2 rounded-lg border border-white/10">
+              <div className="text-xs text-[#EEECE7] bg-[#1A1E27] px-3 py-2 rounded-[6px] border border-white/10">
                 <KaTeXFormula latex={activePreview.eqLatex} displayMode={false} />
               </div>
-              <pre className="font-mono text-xs leading-relaxed text-emerald-300 overflow-x-auto">
+              <pre className="font-mono text-xs leading-relaxed text-[#67B89B] overflow-x-auto">
                 {activePreview.code}
               </pre>
-              <p className="text-xs text-slate-300 leading-snug">{activePreview.cap}</p>
+              <p className="text-xs text-[#9EA5B5] leading-relaxed">{activePreview.cap}</p>
             </div>
           </div>
         </div>
 
-        <div className="relative z-10 max-w-xl space-y-5">
-          <div className="rounded-xl bg-white/5 border border-white/10 p-4 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-xs font-semibold tracking-wider text-blue-300">
-                {activeHighlight.tag}
-              </span>
-              <div className="flex items-center gap-1.5">
-                {WORKFLOW_HIGHLIGHTS.map((h, i) => (
-                  <button
-                    key={h.tag}
-                    type="button"
-                    aria-label={`Show workflow highlight ${i + 1}`}
-                    onClick={() => setHighlightIdx(i)}
-                    className={`h-2 rounded-full transition ${
-                      i === highlightIdx ? 'w-6 bg-blue-400' : 'w-2 bg-white/25 hover:bg-white/50'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="text-sm font-semibold text-white">{activeHighlight.title}</div>
-            <p className="text-xs text-slate-300 leading-relaxed min-h-[36px]">
-              {activeHighlight.detail}
-            </p>
+        {/* User-Selectable Concrete Feature Notes (Zero Auto-Rotation, Zero Stat Banner) */}
+        <div className="max-w-xl space-y-3">
+          <div className="flex items-center gap-2 border-b border-white/10">
+            {WORKFLOW_HIGHLIGHTS.map((h, i) => {
+              const active = i === highlightIdx;
+              return (
+                <button
+                  key={h.tag}
+                  type="button"
+                  onClick={() => setHighlightIdx(i)}
+                  className={`pb-2 px-1 text-xs font-medium border-b-2 transition-colors duration-150 ${
+                    active
+                      ? 'border-[#6CA9D9] text-[#EEECE7]'
+                      : 'border-transparent text-[#9EA5B5] hover:text-[#EEECE7]'
+                  }`}
+                >
+                  {h.tag}
+                </button>
+              );
+            })}
           </div>
-
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-300 border-t border-white/10 pt-4">
-            <span>{CONCEPTS.length} core concepts</span>
-            <span className="text-slate-600">·</span>
-            <span>{TOTAL_EDGES} prerequisite edges</span>
-            <span className="text-slate-600">·</span>
-            <span>Sem 1–7 Progression</span>
-            <span className="text-slate-600">·</span>
-            <span>2D &amp; 3D Simulations</span>
+          <div className="space-y-1">
+            <div className="text-sm font-medium text-[#EEECE7]">{activeHighlight.title}</div>
+            <p className="text-xs text-[#9EA5B5] leading-relaxed">{activeHighlight.detail}</p>
           </div>
         </div>
       </div>

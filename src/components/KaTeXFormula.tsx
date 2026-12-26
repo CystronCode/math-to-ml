@@ -19,7 +19,7 @@ export function KaTeXFormula({
   if (!rendered.ok) {
     return (
       <div
-        className={`katex-wrap max-w-full overflow-x-auto font-mono text-xs text-[var(--text-primary)] ${className}`}
+        className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-[var(--text-primary)] ${className}`}
       >
         {latex}
       </div>
@@ -28,7 +28,7 @@ export function KaTeXFormula({
 
   return (
     <div
-      className={`katex-wrap max-w-full overflow-x-auto ${className}`}
+      className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden py-0.5 ${className}`}
       dangerouslySetInnerHTML={{ __html: rendered.html }}
     />
   );

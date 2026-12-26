@@ -219,3 +219,101 @@ create policy "Users can update own caliber attempts"
   on public.caliber_attempts for update
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- 7. Role column for Admin Authoring (strictly 'student' or 'admin', never faculty)
+alter table public.profiles
+  add column if not exists role text not null default 'student'
+  check (role in ('student', 'admin'));
+
+-- Helper function for RLS admin checks (security definer, fixed search_path)
+create or replace function public.is_admin(check_uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = check_uid and role = 'admin'
+  );
+$$;
+
+-- 8. Dynamic & Seeded Curriculum Concepts
+create table if not exists public.concepts (
+  id text primary key check (char_length(id) between 2 and 80),
+  source text not null default 'seed' check (source in ('seed', 'admin', 'ai_generated')),
+  status text not null default 'published' check (status in ('draft', 'published')),
+  created_by uuid references auth.users(id) on delete set null,
+  sem smallint not null default 1 check (sem between 1 and 7),
+  domain text not null,
+  title text not null check (char_length(title) between 2 and 140),
+  summary text not null default '' check (char_length(summary) <= 600),
+  payload jsonb not null default '{}'::jsonb check (octet_length(payload::text) <= 65536),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.concepts enable row level security;
+
+drop policy if exists "Public can read published concepts" on public.concepts;
+create policy "Public can read published concepts"
+  on public.concepts for select
+  using (status = 'published' or (select auth.uid()) = created_by or public.is_admin((select auth.uid())));
+
+drop policy if exists "Authenticated users can insert draft AI concepts" on public.concepts;
+create policy "Authenticated users can insert draft AI concepts"
+  on public.concepts for insert
+  with check (
+    (source = 'ai_generated' and status = 'draft' and (select auth.uid()) = created_by)
+    or public.is_admin((select auth.uid()))
+  );
+
+drop policy if exists "Admins can update concepts" on public.concepts;
+create policy "Admins can update concepts"
+  on public.concepts for update
+  using (public.is_admin((select auth.uid())))
+  with check (public.is_admin((select auth.uid())));
+
+drop policy if exists "Admins can delete concepts" on public.concepts;
+create policy "Admins can delete concepts"
+  on public.concepts for delete
+  using (public.is_admin((select auth.uid())));
+
+-- 9. Adaptive Spaced Repetition Schedule (SM-2)
+create table if not exists public.review_schedule (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  ease_factor real not null default 2.5 check (ease_factor between 1.3 and 3.5),
+  interval_days integer not null default 1 check (interval_days between 1 and 365),
+  repetitions integer not null default 0 check (repetitions >= 0),
+  due_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, concept_id)
+);
+
+alter table public.review_schedule enable row level security;
+
+drop policy if exists "Users manage own review schedule" on public.review_schedule;
+create policy "Users manage own review schedule"
+  on public.review_schedule for all
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- 10. Dynamic Quiz Attempt History
+create table if not exists public.quiz_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  concept_id text not null,
+  depth text not null default 'mixed' check (depth in ('intuition', 'derivation', 'code_debug', 'mixed')),
+  score smallint not null check (score >= 0),
+  total smallint not null check (total > 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.quiz_attempts enable row level security;
+
+drop policy if exists "Users manage own quiz attempts" on public.quiz_attempts;
+create policy "Users manage own quiz attempts"
+  on public.quiz_attempts for all
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
