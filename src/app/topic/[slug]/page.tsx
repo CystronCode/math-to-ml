@@ -1,5 +1,5 @@
 import React from 'react';
-import { getConceptByIdOrSlug } from '@/lib/curriculum';
+import { getConceptByIdOrSlug } from '@/lib/curriculumServer';
 import { BridgeWorkspace } from '@/components/BridgeWorkspace';
 import type { Concept } from '@/lib/types';
 

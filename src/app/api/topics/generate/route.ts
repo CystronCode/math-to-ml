@@ -104,9 +104,9 @@ export async function POST(request: NextRequest) {
           Authorization: `Bearer ${apiKey}`,
         },
         body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
+          model: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b',
           temperature: 0.25,
-          max_tokens: 900,
+          max_tokens: 1500,
           response_format: { type: 'json_object' },
           messages: [
             {

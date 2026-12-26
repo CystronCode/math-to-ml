@@ -461,7 +461,7 @@ export async function POST(request: NextRequest) {
   }
 
   const apiKey = process.env.GROQ_API_KEY?.trim();
-  const model = 'llama-3.3-70b-versatile';
+  const model = process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b';
 
   // Graceful local deterministic fallback when GROQ_API_KEY is absent
   if (!apiKey) {
@@ -543,7 +543,7 @@ Never mention any specific college name or course codes.`;
         body: JSON.stringify({
           model,
           temperature: 0.25,
-          max_tokens: 700,
+          max_tokens: 1400,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: sysPrompt },
@@ -674,7 +674,7 @@ Rules:
       body: JSON.stringify({
         model,
         temperature: 0.3,
-        max_tokens: 650,
+        max_tokens: 1300,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },

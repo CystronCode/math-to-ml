@@ -17,7 +17,7 @@ export async function GET() {
       googleOAuthEnabled,
       contactUrl,
       schemaVersion: 'v3',
-      defaultModel: 'llama-3.3-70b-versatile',
+      defaultModel: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b',
     },
     {
       headers: {
