@@ -73,26 +73,22 @@ export function MySemesterView() {
   }
 
   return (
-    <section className="view-fade space-y-8 pb-12">
-      {/* Editorial Header (No Pill Badge Above Headline) */}
+    <section className="view-fade space-y-6 pb-12">
+      {/* Minimalist Glass Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-2 max-w-2xl">
-          <div className="text-xs font-mono text-[var(--text-secondary)]">
-            {yearObj.label} ({yearObj.sems}) · {user ? 'Cloud synced' : 'Saved locally in browser'}
+        <div className="space-y-1 max-w-2xl">
+          <div className="text-xs font-mono text-[var(--accent)]">
+            {yearObj.label} ({yearObj.sems}) · {user ? 'Cloud synced' : 'Saved locally'}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-medium text-[var(--text-primary)] leading-tight">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)] leading-tight">
             {displayName}&apos;s Progress
           </h1>
-          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            Track concept mastery across Sem 1–7, clear flagged math roots, revisit study notes, and
-            open saved outside-syllabus Bridge Cards.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setPreferencesOpen(true)}
-            className="h-10 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+            className="h-9 px-4 rounded-xl glass-pill hover:border-[var(--accent-border)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
           >
             Change stage or goal
           </button>
@@ -100,7 +96,7 @@ export function MySemesterView() {
             <button
               type="button"
               onClick={() => setConfirmResetOpen(true)}
-              className="h-10 px-4 rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] hover:opacity-90 text-xs font-medium text-[var(--crimson)] transition-colors duration-150"
+              className="h-9 px-4 rounded-xl border border-[var(--crimson-border)] bg-[var(--crimson-soft)] hover:opacity-90 text-xs font-medium text-[var(--crimson)] transition-colors duration-150"
             >
               Reset local data
             </button>
@@ -109,7 +105,7 @@ export function MySemesterView() {
       </div>
 
       {/* Segmented Mastery Progress Card */}
-      <div className="bg-[var(--surface)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-4">
+      <div className="rounded-2xl glass-panel p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-medium text-[var(--text-primary)]">
@@ -179,8 +175,8 @@ export function MySemesterView() {
           </button>
         </div>
 
-        {/* Concept Checklist */}
-        <div className="divide-y divide-[var(--border-hairline)]">
+        {/* Scrollable Concept Checklist (Never stretches the page infinitely) */}
+        <div className="max-h-[420px] overflow-y-auto pr-1 divide-y divide-[var(--border-hairline)]">
           {filtered.length === 0 ? (
             <p className="py-8 text-left text-xs text-[var(--text-secondary)]">
               No concepts match this filter yet.
@@ -252,7 +248,7 @@ export function MySemesterView() {
       </div>
 
       {/* Weak Prerequisite Remediation Queue */}
-      <div className="bg-[var(--surface)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-3">
+      <div className="rounded-2xl glass-panel p-6 space-y-3">
         <h2 className="text-xl font-medium text-[var(--text-primary)]">
           Flagged math roots to revise ({weakQueue.length})
         </h2>
@@ -306,7 +302,7 @@ export function MySemesterView() {
       </div>
 
       {/* Saved Outside-Syllabus Bridge Cards */}
-      <div className="bg-[var(--surface)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-3">
+      <div className="rounded-2xl glass-panel p-6 space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xl font-medium text-[var(--text-primary)]">
             Saved outside-syllabus Bridge Cards ({bridgeCards.length})
@@ -355,7 +351,7 @@ export function MySemesterView() {
       </div>
 
       {/* Saved Study Notes */}
-      <div className="bg-[var(--surface)] border border-[var(--border-hairline)] rounded-xl p-6 space-y-3">
+      <div className="rounded-2xl glass-panel p-6 space-y-3">
         <h2 className="text-xl font-medium text-[var(--text-primary)]">
           Personal study notes ({noteEntries.length})
         </h2>
@@ -434,12 +430,12 @@ export function MySemesterView() {
           role="dialog"
           aria-modal="true"
           aria-label="Confirm local workspace reset"
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmResetOpen(false);
           }}
         >
-          <div className="view-fade bg-[var(--surface)] border border-[var(--border-strong)] rounded-2xl max-w-md w-full p-6 space-y-4">
+          <div className="view-fade glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] rounded-2xl max-w-md w-full p-6 space-y-4">
             <h2 className="text-xl font-medium text-[var(--text-primary)]">
               Clear all local browser data?
             </h2>

@@ -109,7 +109,7 @@ export function BridgeCardModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Outside-Syllabus Math-to-ML Bridge Card"
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           setActiveBridgeCard(null);
@@ -117,7 +117,7 @@ export function BridgeCardModal() {
         }
       }}
     >
-      <div className="view-fade bg-[var(--surface)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-6 space-y-4">
+      <div className="view-fade glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-6 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-medium text-[var(--accent)]">

@@ -17,12 +17,27 @@ export function KaTeXFormula({
   const rendered = useMemo(() => renderSafeKaTeX(latex, displayMode), [latex, displayMode]);
 
   if (!rendered.ok) {
-    return (
+    return displayMode ? (
       <div
         className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-[var(--text-primary)] ${className}`}
       >
         {latex}
       </div>
+    ) : (
+      <span
+        className={`katex-wrap inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-[var(--text-primary)] ${className}`}
+      >
+        {latex}
+      </span>
+    );
+  }
+
+  if (!displayMode) {
+    return (
+      <span
+        className={`katex-wrap inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden ${className}`}
+        dangerouslySetInnerHTML={{ __html: rendered.html }}
+      />
     );
   }
 

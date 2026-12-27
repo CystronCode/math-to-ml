@@ -1,4 +1,5 @@
-import type { VizType } from '@/lib/types';
+import type { SimLabMission, VizType } from '@/lib/types';
+import { evaluateSafeExpr } from '@/lib/safeExpr';
 
 export interface SimParamDef {
   key: string;
@@ -1012,6 +1013,123 @@ export function clampSimParams(
     }
   }
   return merged;
+}
+
+export const SIM_LAB_MISSIONS: Record<VizType, SimLabMission> = {
+  gd: {
+    id: 'mission-gd',
+    prompt:
+      'Steepen curvature to a >= 1.5 and tune learning rate η into the fast stable window (1.2 <= η · a <= 1.9) without diverging.',
+    hint: 'Try Curvature a = 1.6 and Learning Rate η = 0.95 so η · a ≈ 1.52 (< 2.0 stability limit).',
+    successPredicate: 'curvaturea >= 1.5 && (lr * curvaturea >= 1.2) && (lr * curvaturea <= 1.9)',
+    successSummary: 'Verified: fast descent achieved right below the η = 2/a stability boundary.',
+  },
+  dot: {
+    id: 'mission-dot',
+    prompt:
+      'Rotate angle θ until vectors a and b are orthogonal (within 3° of 90°, so a · b ≈ 0) while keeping both lengths >= 0.8.',
+    hint: 'Drag Angle θ to 90° and ensure ‖a‖ and ‖b‖ stay at or above 0.8.',
+    successPredicate: 'abs(angle - 90) <= 3 && maga >= 0.8 && magb >= 0.8',
+    successSummary: 'Verified: orthogonal vectors project zero shadow onto one another (a · b ≈ 0).',
+  },
+  linear_transform: {
+    id: 'mission-lin',
+    prompt:
+      'Collapse the 2D grid into a near-singular low-rank bottleneck (|det(A)| <= 0.15) or flip orientation (det(A) <= -0.4).',
+    hint: 'Click the Singular Collapse or Orientation Flip preset, or set a₁₁·a₂₂ ≈ a₁₂·a₂₁.',
+    successPredicate:
+      '(abs(a11 * a22 - a12 * a21) <= 0.15) || ((a11 * a22 - a12 * a21) <= -0.4)',
+    successSummary: 'Verified: determinant governs area scaling, rank collapse, and orientation.',
+  },
+  pca: {
+    id: 'mission-pca',
+    prompt:
+      'Tilt the data cloud to True Angle >= 55° (in All Parameters) and align your PCA axis within 4° to maximize captured variance.',
+    hint: 'Open All Parameters, set True Angle to 60°, then drag PCA Angle to ~60°.',
+    successPredicate: 'trueangle >= 55 && abs(pcaangle - trueangle) <= 4',
+    successSummary: 'Verified: aligning u with the dominant eigenvector maximizes projected variance.',
+  },
+  distribution: {
+    id: 'mission-dist',
+    prompt:
+      'Drive KL divergence D_KL(P || Q) near zero by matching model mean μ_Q within 0.1 of μ_P and spread σ_Q within 0.1 of σ_P.',
+    hint: 'Move μ_Q close to 0.0 and σ_Q close to 0.8 (matching P).',
+    successPredicate: 'abs(meanq - meanp) <= 0.1 && abs(stdq - stdp) <= 0.1',
+    successSummary: 'Verified: D_KL(P || Q) vanishes if and only if model Q matches target P.',
+  },
+  activation: {
+    id: 'mission-act',
+    prompt:
+      'Move input z into the negative zone (z <= -1.0) across Depth >= 12 layers and rescue gradient flow with Leaky slope >= 0.15.',
+    hint: 'Drag Input z <= -1.0, Depth >= 12, and open All Parameters to raise Leak >= 0.15.',
+    successPredicate: 'inputz <= -1.0 && depth >= 12 && leak >= 0.15',
+    successSummary: 'Verified: non-zero negative slope prevents dead-ReLU gradient zeroing.',
+  },
+  backprop: {
+    id: 'mission-bp',
+    prompt:
+      'Simulate a 12+ layer network with small activation slope (<= 0.40), then enable Residual Skip >= 0.70 to preserve early-layer gradients.',
+    hint: 'Set Depth >= 12 and Slope <= 0.40, then raise Residual Skip in All Parameters to 0.8.',
+    successPredicate: 'depth >= 12 && slope <= 0.4 && residualskip >= 0.7',
+    successSummary: 'Verified: identity skip paths (+I) create an unimpeded gradient highway.',
+  },
+  softmax: {
+    id: 'mission-sm',
+    prompt:
+      'Cool temperature τ <= 0.35 while keeping top logit margin (logitPeak − logitRival >= 1.0) to concentrate probability mass.',
+    hint: 'Drag Temperature τ down to 0.30 with Peak Logit >= 2.4.',
+    successPredicate: 'temp <= 0.35 && (logitpeak - logitrival >= 1.0)',
+    successSummary: 'Verified: low temperature sharpens Softmax toward argmax greedy selection.',
+  },
+  attention: {
+    id: 'mission-attn',
+    prompt:
+      'Scale head dimension d_k >= 128 with strong Query-Key match (>= 0.70) to compare scaled 1/√d_k weights against unscaled saturation.',
+    hint: 'Drag Key Dimension d_k to 128+ and Query Match to 0.75.',
+    successPredicate: 'dimk >= 128 && querymatch >= 0.7',
+    successSummary: 'Verified: dividing by √d_k prevents Softmax saturation in wide attention heads.',
+  },
+  shapley: {
+    id: 'mission-shap',
+    prompt:
+      'Set negative feature interaction (w₁₂ <= -1.0) with active inputs x₁ >= 1.2 and x₂ >= 1.2, and confirm φ₁ + φ₂ still equals Total Δf.',
+    hint: 'Open All Parameters or click Opposing Interaction and raise x₁, x₂ >= 1.2.',
+    successPredicate: 'interaction <= -1.0 && x1 >= 1.2 && x2 >= 1.2',
+    successSummary: 'Verified: Shapley efficiency holds exactly even under negative feature synergy.',
+  },
+  rl_bellman: {
+    id: 'mission-rl',
+    prompt:
+      'Propagate farsighted reward to start state s₀ by setting discount γ >= 0.95 and Goal Reward >= 14 with step cost >= -0.30.',
+    hint: 'Drag Discount γ to 0.96 and Goal Reward to 15.',
+    successPredicate: 'gamma >= 0.95 && goalreward >= 14 && stepcost >= -0.3',
+    successSummary: 'Verified: high γ transmits distant terminal rewards across multi-step horizons.',
+  },
+  drift_fairness: {
+    id: 'mission-df',
+    prompt:
+      'Restore production stability (|driftShift| <= 0.15 and |streamSpread − 1| <= 0.15) while reducing cohort disparity groupGap <= 0.15.',
+    hint: 'Reduce Drift Shift near 0.0 and Group Gap <= 0.15.',
+    successPredicate:
+      'abs(driftshift) <= 0.15 && abs(streamspread - 1.0) <= 0.15 && groupgap <= 0.15',
+    successSummary: 'Verified: low PSI and small cohort shift keep global threshold decisions fair.',
+  },
+};
+
+export function getSimLabMission(vizType: VizType): SimLabMission {
+  return SIM_LAB_MISSIONS[vizType];
+}
+
+export function evaluateLabMission(
+  predicate: string,
+  params: Record<string, number>
+): boolean {
+  try {
+    const out = evaluateSafeExpr(predicate, params);
+    return Number.isFinite(out) && out !== 0;
+  } catch {
+    return false;
+  }
 }
 
 // =========================================================================

@@ -39,14 +39,14 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       aria-label="Study space preferences"
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <form
         onSubmit={handleSavePreferences}
-        className="view-fade bg-[var(--surface)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full p-6 space-y-6 max-h-[90dvh] overflow-y-auto"
+        className="view-fade glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full p-6 space-y-6 max-h-[90dvh] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
@@ -170,7 +170,7 @@ function PreferencesDialog({ onClose }: { onClose: () => void }) {
           <button
             type="submit"
             disabled={savingPrefs}
-            className="h-10 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium transition-colors duration-150"
+            className="h-10 px-4 rounded-xl tactile-cta text-xs font-medium"
           >
             {savingPrefs ? 'Saving…' : 'Save preferences'}
           </button>
@@ -201,7 +201,7 @@ export function GlobalModals() {
         <div
           role="status"
           aria-live="polite"
-          className="view-fade fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-lg bg-[var(--text-primary)] text-[var(--canvas)] border border-[var(--border-hairline)] flex items-center gap-3 text-xs font-medium"
+          className="view-fade fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl glass-panel bg-[var(--surface-elevated)] text-[var(--text-primary)] border border-[var(--border-strong)] flex items-center gap-3 text-xs font-medium"
         >
           <span>{toast.message}</span>
           {toast.action && (

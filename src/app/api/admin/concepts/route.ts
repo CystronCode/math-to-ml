@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getVerifiedServerUser } from '@/lib/supabase/server';
-import { slugifyTopic } from '@/lib/curriculum';
+import { slugifyTopic } from '@/lib/slug';
 
 const adminCreateSchema = z.object({
   id: z.string().trim().min(2).max(64).optional(),

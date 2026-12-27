@@ -1,69 +1,60 @@
-# Agentic AI Setup Guide (`Math → AI`)
+# Agentic AI & Anti-Flop Guardrails Setup (`Math → AI`)
 
-This document explains how the AI layer is configured, how it behaves **agentically** with user context and guardrails, and how to tune it further.
+This guide documents how the AI layer is architected for **zero-flop mathematical reliability**, **multi-provider failover**, and **strict server-side guardrails**, plus how to choose between **Gemini 2.5 Flash** and **Groq (`llama-3.3-70b-versatile` / `openai/gpt-oss-120b`)**.
 
 ---
 
-## 1. API Key & Model Setup
+## 1. Gemini 2.5 Flash vs. Groq (Llama 3.3 70B / GPT-OSS-120B): Which Should You Use?
 
-Add your key to `.env.local`:
+| Dimension | Google AI Studio — `gemini-2.5-flash` (`AIza...`) | Groq — `openai/gpt-oss-120b` & `llama-3.3-70b-versatile` (`gsk_...`) |
+| :--- | :--- | :--- |
+| **Mathematical & LaTeX Accuracy** | **Best overall.** Strongest symbolic derivation, matrix calculus shapes, and complex KaTeX generation without dropping braces. | **Very strong** (`openai/gpt-oss-120b` beats `llama-3.3-70b` on derivations; occasional minor TeX quirks are now auto-repaired server-side). |
+| **Structured JSON Reliability** | Native `responseMimeType: "application/json"` adheres tightly to deeply nested schemas (`/api/topics/generate`). | Supports `response_format: { type: "json_object" }`; fast and reliable for shorter payloads (`/api/explain`, `/api/curate`). |
+| **Interactive Speed (Latency)** | Fast (`~0.8s – 1.8s` per turn). | **Ultra-fast** (`~0.25s – 0.6s`, 300–800 tok/s) — feels instantaneous for Socratic back-and-forth chat. |
+| **Multi-Step Tool Calling** | Grounded pre-turn tool execution + structured action emission. | Native multi-turn OpenAI-compatible `tool_calls` loop in `runAgenticTurn()`. |
+| **Free-Tier Limits** | Generous context window & daily request quota on Google AI Studio. | Higher requests/day for bursts, tighter tokens-per-minute (`TPM`) cap on large prompts. |
+
+### Recommended `.env.local` Setup (Dual-Key Zero-Downtime Failover)
+
+Configure **both** keys in `.env.local` so `buildProviderChain()` in `src/lib/llmProvider.ts` automatically fails over across **4 model tiers** (`gemini-2.5-flash` → `gemini-2.5-flash-lite` → `llama-3.3-70b-versatile` → `openai/gpt-oss-120b`) before ever needing the deterministic local graph engine:
 
 ```env
-GROQ_API_KEY=<your-groq-api-key>
+# 1. Google AI Studio key (get free at https://aistudio.google.com/apikey — starts with AIza...)
+GEMINI_API_KEY=AIza...
+
+# 2. Groq API key (get free at https://console.groq.com/keys — starts with gsk_...)
+GROQ_API_KEY=gsk_...
+
+# Optional overrides:
+# AI_PRIMARY_PROVIDER=gemini   # "gemini" (default when AIza... key is set) or "groq"
+# GROQ_MODEL=openai/gpt-oss-120b
+# GEMINI_MODEL=gemini-2.5-flash
 ```
 
-- **Default model:** `llama-3.3-70b-versatile` (JSON mode enabled via `response_format: { type: 'json_object' }`).
-- **Offline / Missing Key Fallback:** Every AI endpoint (`/api/explain`, `/api/topics/generate`, `/api/quiz/generate`) falls back gracefully to deterministic, context-aware local logic—so the app stays usable without a key.
+> **Important Note on `AQ....` Keys:** Keys starting with `AQ.` are Google Cloud **Vertex AI** keys (`aiplatform.googleapis.com`), not Google AI Studio keys (`AIza...`). Unless Vertex AI Express Mode & billing permissions are enabled on that GCP project, Google returns `HTTP 403 Forbidden`. Using a free `AIza...` key from Google AI Studio (and/or `gsk_...` from Groq) works immediately without GCP IAM setup.
 
 ---
 
-## 2. The 3 AI Endpoints
+## 2. Four-Layer Anti-Flop Guardrail Architecture (`src/lib/aiGuardrails.ts`)
 
-| Endpoint | Role | Key Features |
-| :--- | :--- | :--- |
-| `POST /api/explain` | **Global Study Advisor** (`intent: 'advisor'`), **Concept Tutor** (`intent: 'tutor'`), and **Bridge Card Generator** (`intent: 'bridge_card'`) | Injects full `userContext`, `learnerMemory`, `simParams`, and `weakRoots`. Returns structured `{ answer, actions[], memoryHint }`. |
-| `POST /api/topics/generate` | **Dynamic Topic Workspace Generator** | Checks Supabase `concepts` cache by slug first; generates full concept JSON (KaTeX, intuition/balanced/exam, NumPy code) and stores as `draft`. |
-| `POST /api/quiz/generate` | **Adaptive 3-Tier Diagnostic Quiz** | Targets the student's `weakRoots`, `refreshConcepts`, and `recentMistakes` across 3 depths: *Intuition → Derivation → NumPy Code/Shape Bug*. |
+Every AI route (`/api/explain`, `/api/topics/generate`, `/api/quiz/generate`, `/api/curate`) runs through four server-side guardrail layers:
 
----
+### Layer 1 — Input Sanitization, Injection Defense & Academic Integrity
+- **Chat-Template & Control Scrubbing (`sanitizeUserPromptInput`):** Strips invisible zero-width characters, control bytes, and spoofed boundary tokens (`<|im_start|>`, `</system>`, `[INST]`, `<<SYS>>`).
+- **Indirect Injection Scrubbing (`sanitizeContextStrings`):** Scrubs client-supplied `recentMistakes` and `learnerMemory.recurringPatterns` so stored strings cannot smuggle prompt overrides into system instructions.
+- **Hard Domain & Safety Gate (`evaluateInputGuardrails`):** Blocks prompt-override/system-leak attempts, repetitive token floods, malware/exploit requests, and off-topic asks (poems, essays, recipes, dating, crypto/stock tips, unrelated CRUD apps) with zero LLM tokens wasted.
+- **Academic Integrity Override (`pedagogicalOverride`):** Detects *"just give me the final answer, no explanation"* homework-shortcut prompts and injects a non-overridable rule instructing the tutor to walk through the governing setup while leaving final substitution to the student.
 
-## 3. Agentic Capabilities (Propose → Confirm → Undo)
+### Layer 2 — Multi-Provider & Multi-Model Execution Failover (`src/lib/llmProvider.ts`)
+- **Timeout & Auth-Smart Failover:** Every upstream call enforces an `AbortController` deadline (`6.5s – 11s`). If a key returns `401`/`403`, `llmProvider.ts` skips secondary models on that broken key immediately and jumps to the next provider. If a model hits `429` or misses a Zod schema field, it automatically retries the next candidate model in the chain.
 
-The tutor does **not** mutate state silently. It returns strictly validated `actions[]` (checked by `tutorProposedActionSchema` in `src/lib/validation.ts`) that the student clicks to apply:
+### Layer 3 — Output Math, Code, Quiz & Action Verification
+- **Server-Side KaTeX Compilation Check (`validateAndRepairLatex`):** Strips stray `$` wrappers, converts unsupported `\begin{align}` blocks to `\begin{aligned}`, balances up to 4 missing `}`, and compiles the expression via `katex.renderToString(..., { throwOnError: true, trust: false })` on the server—substituting a verified equation if compilation fails so raw broken TeX never renders in the UI.
+- **Prose & Socratic Cap Sanitizer (`sanitizeTutorAnswer`):** Unwraps accidental nested `{"answer":"..."}` JSON, strips leaked schema prompts, closes odd inline `$` delimiters outside code spans, and enforces `< 30 words` on initial broad Socratic check-ins.
+- **NumPy Code Safety Gate (`validateNumPyCodeSnippet`):** Strips fences and rejects any snippet containing shell, filesystem, network, or dynamic execution primitives (`os.system`, `subprocess`, `eval(`, `exec(`, `__import__`, `open(`, `requests.`, `urllib`, `socket.`).
+- **Simulation AST Sandbox (`verifyDynamicSim` + `evaluateSafeExpr`):** Test-evaluates every AI-generated `dynamicSim` expression and `labMission.successPredicate` across `[-2, -0.5, 0, 0.5, 2]` using the pure tokenizer/parser (`src/lib/safeExpr.ts` — zero `eval()` or `new Function()`).
+- **Quiz Quality Gate (`validateQuizQuestions`):** Rejects generated MCQs with duplicate options, empty distractors, or out-of-range answer indices before serving them.
+- **Action Whitelist & Parameter Clamping (`sanitizeProposedActions`):** Validates every proposed UI mutation against `CONCEPT_MAP` IDs, valid preset IDs, and `clampSimParams()` bounds.
 
-1. `apply_preset` — Switch the active 2D/3D simulation to a named scenario (e.g., *Overshooting / Divergence*).
-2. `set_sim_params` — Set specific slider values (clamped safely to each parameter's `[min, max]`).
-3. `flag_weak_root` — Add a prerequisite math root to the student's revision queue.
-4. `jump_to_prereq` — Navigate directly to a prerequisite or recommended concept.
-5. `open_bridge_card` — Open an outside-syllabus Math → ML Bridge Card.
-
-Every simulation and weak-root action applied by the student supports **one-click Undo**.
-
----
-
-## 4. User Context & Persistent Memory
-
-Both the **Global Study Advisor** (`GlobalAdvisorDrawer.tsx`) and the **Per-Concept Tutor** (`AgenticTutorDrawer.tsx`) automatically pass:
-
-- `userContext`: `year` / stage, `goal`, `solidConcepts`, `refreshConcepts`, `weakRoots`, `recentMistakes`, and `lastConceptId`.
-- `learnerMemory`: `preferredDepth`, `analogyDomain`, `verbosity`, `mathComfort`, and `recurringPatterns` (editable and resettable by the user inside the **Memory** panel).
-- **Conversation Persistence:** Saved per thread (`global-advisor` and each `conceptId`) via `src/lib/tutorStorage.ts` (up to 40 messages per thread, with a **Clear** button).
-
----
-
-## 5. Safety & Anti-Misuse Guardrails
-
-Enforced **server-side** before any LLM call:
-
-1. **Prompt-Injection Blocking:** Rejects attempts to override instructions, reveal system prompts, or bypass safety rules (`checkGuardrails` in `src/app/api/explain/route.ts`).
-2. **Domain Scope Enforcement:** Refuses off-topic requests (poems, essays, recipes, dating, crypto/stock tips, hacking/malware) and redirects back to math applied in AI/ML.
-3. **Rate Limiting:** Per-user (`18 req/min`) and per-guest IP (`10 req/min`) sliding-window throttling.
-4. **Schema Validation & Safe Math:** All requests, model JSON actions, and parameterized simulation expressions are validated strictly with Zod and `evaluateSafeExpr()` (no `eval()` or `new Function()`).
-
----
-
-## 6. How to Make It Even More Agentic Next
-
-1. **Switch to Server-Synced Chat Threads:** Store `tutor_messages` in Supabase keyed by `(user_id, thread_id)` so conversations sync across devices like Gemini.
-2. **Multi-Step Study Plan Tool:** Add a `create_study_plan` action that writes a 5-day SM-2 schedule into `public.review_schedule`.
-3. **In-Browser Code Verification:** Integrate **Pyodide (WASM NumPy)** so the tutor can propose a snippet, run it client-side, and explain real shape-mismatch tracebacks.
+### Layer 4 — Honest Deterministic Fallback
+- If no API key is configured or every upstream provider is unreachable, every endpoint still returns a complete, graph-verified result (topological prerequisite track, parameterized simulation + Lab Mission, rotated 3-tier diagnostic quiz, or context-aware study actions) alongside a transparent `diagnostic` banner.

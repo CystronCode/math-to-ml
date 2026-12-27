@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
-import type { VizType } from '@/lib/types';
+import { CheckCircle2, ChevronDown, ChevronUp, RotateCcw } from 'lucide-react';
+import type { SimLabMission, VizType } from '@/lib/types';
 import {
+  evaluateLabMission,
   getDefaultSimParams,
+  getSimLabMission,
   SIMULATION_SPECS,
   simulateActivation,
   simulateAttention,
@@ -28,6 +30,9 @@ interface CanvasVisualizerProps {
   onParamsChange?: (next: Record<string, number>) => void;
   onApplyPreset?: (presetId: string) => void;
   onReset?: () => void;
+  mission?: SimLabMission;
+  missionCompleted?: boolean;
+  onMissionComplete?: (missionId: string) => void;
 }
 
 export function CanvasVisualizer({
@@ -36,6 +41,9 @@ export function CanvasVisualizer({
   onParamsChange,
   onApplyPreset,
   onReset,
+  mission,
+  missionCompleted = false,
+  onMissionComplete,
 }: CanvasVisualizerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const palette = useVizTheme();
@@ -45,8 +53,20 @@ export function CanvasVisualizer({
     getDefaultSimParams(vizType)
   );
   const [showAllParams, setShowAllParams] = useState(false);
+  const [showMissionHint, setShowMissionHint] = useState(false);
 
   const params = controlledParams ?? internalParams;
+  const activeMission = mission ?? getSimLabMission(vizType);
+  const missionSatisfied = useMemo(
+    () => evaluateLabMission(activeMission.successPredicate, params),
+    [activeMission.successPredicate, params]
+  );
+
+  useEffect(() => {
+    if (missionSatisfied && !missionCompleted && onMissionComplete) {
+      onMissionComplete(activeMission.id);
+    }
+  }, [missionSatisfied, missionCompleted, onMissionComplete, activeMission.id]);
 
   const updateParam = (key: string, val: number) => {
     const next = { ...params, [key]: val };
@@ -738,35 +758,78 @@ export function CanvasVisualizer({
 
   return (
     <div className="space-y-4">
-      {/* Header & Governing Equation */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <div className="text-sm font-medium text-[var(--text-primary)]">{spec.title}</div>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">{spec.subtitle}</p>
-        </div>
+      {/* Header & Reset (No redundant subtitle bloat) */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-[var(--text-primary)]">{spec.title}</div>
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg glass-pill text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
         >
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
           <span>Reset</span>
         </button>
       </div>
 
-      {/* Named 1-Click Scenario Presets */}
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Simulation presets">
+      {/* Horizontal Scroll Strip for Scenario Presets */}
+      <div
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+        role="group"
+        aria-label="Simulation presets"
+      >
         {spec.presets.map((preset) => (
           <button
             key={preset.id}
             type="button"
             title={preset.summary}
             onClick={() => handlePreset(preset.id, preset.values)}
-            className="px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+            className="px-3 py-1 rounded-lg glass-pill hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
           >
             {preset.label}
           </button>
         ))}
+      </div>
+
+      {/* Interactive Hands-On Lab Mission */}
+      <div
+        className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+          missionCompleted || missionSatisfied
+            ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
+            : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`font-mono text-[11px] font-medium ${
+              missionCompleted || missionSatisfied
+                ? 'text-[var(--sage)]'
+                : 'text-[var(--amber)]'
+            }`}
+          >
+            {missionCompleted || missionSatisfied
+              ? 'Hands-on Lab Mission · Verified'
+              : 'Hands-on Lab Mission · Manipulate parameters to verify'}
+          </span>
+          {!(missionCompleted || missionSatisfied) && (
+            <button
+              type="button"
+              onClick={() => setShowMissionHint((v) => !v)}
+              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+            >
+              {showMissionHint ? 'Hide hint' : 'Hint'}
+            </button>
+          )}
+        </div>
+        <p className="text-[var(--text-primary)] leading-relaxed">{activeMission.prompt}</p>
+        {showMissionHint && !(missionCompleted || missionSatisfied) && (
+          <p className="text-[var(--text-secondary)]">{activeMission.hint}</p>
+        )}
+        {(missionCompleted || missionSatisfied) && (
+          <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>{activeMission.successSummary}</span>
+          </div>
+        )}
       </div>
 
       {/* Canvas Surface */}
@@ -800,12 +863,12 @@ export function CanvasVisualizer({
         <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
       </div>
 
-      {/* Primary Parameters */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+      {/* Primary Parameters (Clean sliders, tooltip descriptions instead of paragraph clutter) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
         {primaryParams.map((p) => {
           const val = params[p.key] ?? p.defaultValue;
           return (
-            <label key={p.key} className="block space-y-1">
+            <label key={p.key} title={p.description} className="block space-y-1">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-[var(--text-primary)]">
                   {p.label} <span className="font-mono text-[var(--accent)]">({p.symbol})</span>
@@ -824,9 +887,6 @@ export function CanvasVisualizer({
                 onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
                 className="w-full accent-[var(--accent)]"
               />
-              <span className="block text-xs text-[var(--text-secondary)] leading-snug">
-                {p.description}
-              </span>
             </label>
           );
         })}
@@ -834,15 +894,15 @@ export function CanvasVisualizer({
 
       {/* Expandable All Parameters Drawer */}
       {secondaryParams.length > 0 && (
-        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
+        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
           <button
             type="button"
             aria-expanded={showAllParams}
             onClick={() => setShowAllParams((prev) => !prev)}
-            className="w-full px-4 py-3 flex items-center justify-between text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
             <span>
-              All Parameters ({secondaryParams.length} additional math knobs)
+              All Parameters ({secondaryParams.length})
             </span>
             {showAllParams ? (
               <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
@@ -851,11 +911,11 @@ export function CanvasVisualizer({
             )}
           </button>
           {showAllParams && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
               {secondaryParams.map((p) => {
                 const val = params[p.key] ?? p.defaultValue;
                 return (
-                  <label key={p.key} className="block space-y-1">
+                  <label key={p.key} title={p.description} className="block space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-medium text-[var(--text-primary)]">
                         {p.label}{' '}
@@ -877,9 +937,6 @@ export function CanvasVisualizer({
                       onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
                       className="w-full accent-[var(--accent)]"
                     />
-                    <span className="block text-xs text-[var(--text-secondary)] leading-snug">
-                      {p.description}
-                    </span>
                   </label>
                 );
               })}

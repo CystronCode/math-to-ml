@@ -1,8 +1,13 @@
+import { computeDominoBeliefUpdate } from '@/lib/masteryModel';
+import { toggleTrackStepComplete } from '@/lib/curationEngine';
 import type {
   BridgeCard,
   CaliberAttempt,
+  Concept,
   ConceptNote,
+  CuratedTrack,
   LearnerMemoryProfile,
+  MasteryBelief,
   MasteryStatus,
   MistakeRecord,
   ThemePreference,
@@ -11,7 +16,7 @@ import type {
 } from '@/lib/types';
 
 export interface LocalWorkspaceState {
-  version: 3;
+  version: 4;
   preferences: UserPreferences;
   progress: Record<string, MasteryStatus>;
   weakQueue: WeakPrerequisiteItem[];
@@ -20,13 +25,20 @@ export interface LocalWorkspaceState {
   notes: Record<string, ConceptNote>;
   learnerMemory: LearnerMemoryProfile;
   bridgeCards: BridgeCard[];
+  masteryBeliefs: Record<string, MasteryBelief>;
+  curatedTrack: CuratedTrack | null;
+  generatedConcepts: Record<string, Concept>;
+  completedMissions: Record<string, boolean>;
 }
 
 const LEGACY_STORAGE_KEY_V2 = 'mathtoml:workspace:v2';
-const LOCAL_STORAGE_KEY = 'mathtoml:workspace:v3';
+const LEGACY_STORAGE_KEY_V3 = 'mathtoml:workspace:v3';
+const LEGACY_BELIEF_PREFIX = 'mathtoml:belief:';
+const LOCAL_STORAGE_KEY = 'mathtoml:workspace:v4';
 const THEME_STORAGE_KEY = 'mathtoml:theme';
 const CHANGE_EVENT = 'mathtoml:workspace-changed';
 const MAX_BRIDGE_CARDS = 15;
+const MAX_GENERATED_CONCEPTS = 12;
 
 export const DEFAULT_LEARNER_MEMORY: LearnerMemoryProfile = {
   preferredDepth: 'balanced',
@@ -39,7 +51,7 @@ export const DEFAULT_LEARNER_MEMORY: LearnerMemoryProfile = {
 };
 
 export const DEFAULT_WORKSPACE_STATE: LocalWorkspaceState = {
-  version: 3,
+  version: 4,
   preferences: {
     displayName: '',
     year: 3,
@@ -58,6 +70,10 @@ export const DEFAULT_WORKSPACE_STATE: LocalWorkspaceState = {
   notes: {},
   learnerMemory: DEFAULT_LEARNER_MEMORY,
   bridgeCards: [],
+  masteryBeliefs: {},
+  curatedTrack: null,
+  generatedConcepts: {},
+  completedMissions: {},
 };
 
 let cachedRaw: string | null = null;
@@ -80,9 +96,43 @@ export function subscribeWorkspaceStore(callback: () => void): () => void {
   };
 }
 
-function hydrateParsed(parsed: Partial<LocalWorkspaceState>): LocalWorkspaceState {
+function collectLegacyBeliefs(): Record<string, MasteryBelief> {
+  const out: Record<string, MasteryBelief> = {};
+  if (typeof window === 'undefined') return out;
+  try {
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(LEGACY_BELIEF_PREFIX)) {
+        const cid = k.slice(LEGACY_BELIEF_PREFIX.length);
+        const raw = window.localStorage.getItem(k);
+        if (!raw) continue;
+        const p = JSON.parse(raw) as Partial<MasteryBelief>;
+        if (typeof p.alpha === 'number' && typeof p.beta === 'number') {
+          out[cid] = {
+            conceptId: cid,
+            alpha: Math.max(0.5, p.alpha),
+            beta: Math.max(0.5, p.beta),
+            updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : new Date().toISOString(),
+          };
+        }
+      }
+    }
+  } catch {
+    // ignore storage iteration errors
+  }
+  return out;
+}
+
+export function hydrateWorkspaceSnapshot(
+  parsed: Partial<LocalWorkspaceState>,
+  extraBeliefs?: Record<string, MasteryBelief>
+): LocalWorkspaceState {
+  const generatedEntries = Object.entries(parsed.generatedConcepts ?? {}).slice(
+    0,
+    MAX_GENERATED_CONCEPTS
+  );
   return {
-    version: 3,
+    version: 4,
     preferences: {
       ...DEFAULT_WORKSPACE_STATE.preferences,
       ...(parsed.preferences ?? {}),
@@ -105,6 +155,16 @@ function hydrateParsed(parsed: Partial<LocalWorkspaceState>): LocalWorkspaceStat
     bridgeCards: Array.isArray(parsed.bridgeCards)
       ? parsed.bridgeCards.slice(0, MAX_BRIDGE_CARDS)
       : [],
+    masteryBeliefs: {
+      ...(extraBeliefs ?? {}),
+      ...(parsed.masteryBeliefs ?? {}),
+    },
+    curatedTrack:
+      parsed.curatedTrack && Array.isArray(parsed.curatedTrack.steps)
+        ? parsed.curatedTrack
+        : null,
+    generatedConcepts: Object.fromEntries(generatedEntries),
+    completedMissions: parsed.completedMissions ?? {},
   };
 }
 
@@ -113,9 +173,15 @@ export function getWorkspaceSnapshot(): LocalWorkspaceState {
   try {
     let raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) {
-      const legacyV2 = window.localStorage.getItem(LEGACY_STORAGE_KEY_V2);
-      if (legacyV2) {
-        const migrated = hydrateParsed(JSON.parse(legacyV2) as Partial<LocalWorkspaceState>);
+      const legacyRaw =
+        window.localStorage.getItem(LEGACY_STORAGE_KEY_V3) ??
+        window.localStorage.getItem(LEGACY_STORAGE_KEY_V2);
+      const legacyBeliefs = collectLegacyBeliefs();
+      if (legacyRaw || Object.keys(legacyBeliefs).length > 0) {
+        const parsedLegacy = legacyRaw
+          ? (JSON.parse(legacyRaw) as Partial<LocalWorkspaceState>)
+          : {};
+        const migrated = hydrateWorkspaceSnapshot(parsedLegacy, legacyBeliefs);
         const serialized = JSON.stringify(migrated);
         window.localStorage.setItem(LOCAL_STORAGE_KEY, serialized);
         raw = serialized;
@@ -127,7 +193,7 @@ export function getWorkspaceSnapshot(): LocalWorkspaceState {
       cachedParsed = DEFAULT_WORKSPACE_STATE;
       return cachedParsed;
     }
-    cachedParsed = hydrateParsed(JSON.parse(raw) as Partial<LocalWorkspaceState>);
+    cachedParsed = hydrateWorkspaceSnapshot(JSON.parse(raw) as Partial<LocalWorkspaceState>);
     return cachedParsed;
   } catch {
     return DEFAULT_WORKSPACE_STATE;
@@ -168,10 +234,81 @@ export function setLocalProgress(conceptId: string, status: MasteryStatus | null
     status === 'solid'
       ? cur.weakQueue.filter((w) => w.rootId !== conceptId)
       : cur.weakQueue;
+  const nextTrack =
+    status === 'solid' && cur.curatedTrack
+      ? toggleTrackStepComplete(cur.curatedTrack, conceptId, true)
+      : cur.curatedTrack;
   return writeWorkspaceState({
     ...cur,
     progress: nextProgress,
     weakQueue: nextWeak,
+    curatedTrack: nextTrack,
+  });
+}
+
+export function saveLocalCuratedTrack(track: CuratedTrack | null): boolean {
+  const cur = getWorkspaceSnapshot();
+  return writeWorkspaceState({
+    ...cur,
+    curatedTrack: track,
+  });
+}
+
+export function recordLocalDominoAttempt(
+  conceptId: string,
+  prereqIds: string[],
+  correct: boolean,
+  depthWeight = 1.0
+): Record<string, MasteryBelief> {
+  const cur = getWorkspaceSnapshot();
+  const nextBeliefs = computeDominoBeliefUpdate(
+    cur.masteryBeliefs,
+    conceptId,
+    prereqIds,
+    correct,
+    depthWeight
+  );
+  writeWorkspaceState({
+    ...cur,
+    masteryBeliefs: nextBeliefs,
+  });
+  return nextBeliefs;
+}
+
+export function cacheLocalGeneratedConcept(concept: Concept): boolean {
+  const cur = getWorkspaceSnapshot();
+  const filtered = Object.entries(cur.generatedConcepts).filter(([k]) => k !== concept.id);
+  const nextMap = Object.fromEntries(
+    [[concept.id, concept] as const, ...filtered].slice(0, MAX_GENERATED_CONCEPTS)
+  );
+  return writeWorkspaceState({
+    ...cur,
+    generatedConcepts: nextMap,
+  });
+}
+
+export function markLocalMissionCompleted(
+  missionKey: string,
+  conceptId: string,
+  prereqIds: string[]
+): boolean {
+  const cur = getWorkspaceSnapshot();
+  if (cur.completedMissions[missionKey]) return true;
+  const nextBeliefs = computeDominoBeliefUpdate(
+    cur.masteryBeliefs,
+    conceptId,
+    prereqIds,
+    true,
+    1.1
+  );
+  const nextTrack = cur.curatedTrack
+    ? toggleTrackStepComplete(cur.curatedTrack, conceptId, true)
+    : null;
+  return writeWorkspaceState({
+    ...cur,
+    completedMissions: { ...cur.completedMissions, [missionKey]: true },
+    masteryBeliefs: nextBeliefs,
+    curatedTrack: nextTrack,
   });
 }
 
@@ -318,6 +455,7 @@ export function resetLocalData() {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(LOCAL_STORAGE_KEY);
+    window.localStorage.removeItem(LEGACY_STORAGE_KEY_V3);
     window.localStorage.removeItem(LEGACY_STORAGE_KEY_V2);
     cachedRaw = null;
     cachedParsed = DEFAULT_WORKSPACE_STATE;

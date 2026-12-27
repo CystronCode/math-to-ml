@@ -15,6 +15,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { CONCEPTS } from '@/data/concepts';
+import { slugifyTopic } from '@/lib/slug';
 import { usePortal } from '@/components/PortalProvider';
 
 function levenshtein(a: string, b: string): number {
@@ -102,7 +103,7 @@ export function CommandPalette() {
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center pt-[12dvh] p-4"
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-start justify-center pt-[12dvh] p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -112,7 +113,7 @@ export function CommandPalette() {
         onKeyDown={(e) => {
           if (e.key === 'Escape') close();
         }}
-        className="view-fade w-full max-w-xl rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden"
+        className="view-fade w-full max-w-xl rounded-2xl glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] overflow-hidden"
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-hairline)]">
           <Search className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
@@ -129,12 +130,27 @@ export function CommandPalette() {
         </div>
 
         <Command.List className="max-h-[60dvh] overflow-y-auto p-2 space-y-2">
-          {/* Outside-Syllabus Bridge Card CTA whenever user types >= 3 chars */}
+          {/* Outside-Syllabus Dynamic Workspace & Bridge Card CTAs whenever user types >= 3 chars */}
           {query.trim().length >= 3 && (
             <Command.Group
-              heading="Outside-syllabus bridge"
+              heading="On-demand dynamic topic"
               className="px-2 py-1 text-xs font-medium text-[var(--accent)]"
             >
+              <Command.Item
+                value={`dynamic-workspace-${query}`}
+                onSelect={() => {
+                  const slug = slugifyTopic(query.trim()) || 'topic';
+                  close();
+                  router.push(`/topic/${slug}`);
+                }}
+                className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--accent-soft)] border border-[var(--accent-border)] cursor-pointer transition-colors duration-150"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ArrowRight className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.75} />
+                  <span>Open Full Dynamic Workspace for &ldquo;{query.trim()}&rdquo;</span>
+                </span>
+                <span className="font-mono text-[11px] text-[var(--accent)]">Enter ↵</span>
+              </Command.Item>
               <Command.Item
                 value={`bridge-${query}`}
                 onSelect={() => {
@@ -142,13 +158,13 @@ export function CommandPalette() {
                   close();
                   openOutsideTopicRequest(topic);
                 }}
-                className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--accent-soft)] border border-[var(--accent-border)] cursor-pointer transition-colors duration-150"
+                className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer transition-colors duration-150"
               >
                 <span className="inline-flex items-center gap-2">
-                  <ArrowRight className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.75} />
+                  <ArrowRight className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
                   <span>Generate Math → ML Bridge Card for &ldquo;{query.trim()}&rdquo;</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--accent)]">Enter ↵</span>
+                <span className="font-mono text-[11px] text-[var(--text-secondary)]">Quick card</span>
               </Command.Item>
             </Command.Group>
           )}
@@ -278,7 +294,7 @@ export function CommandPalette() {
               className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
               <Sun className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Theme: Light paper</span>
+              <span>Theme: Crisp Light Glass</span>
             </Command.Item>
             <Command.Item
               value="theme-dark"
@@ -289,7 +305,7 @@ export function CommandPalette() {
               className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
               <Moon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Theme: Dark obsidian</span>
+              <span>Theme: Deep Space Dark Glass</span>
             </Command.Item>
             <Command.Item
               value="theme-system"

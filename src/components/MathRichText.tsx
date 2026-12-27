@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import katex from 'katex';
+import { repairCorruptedLatexControls } from '@/lib/aiGuardrails';
 
 export const KATEX_MACROS: Record<string, string> = {
   '\\R': '\\mathbb{R}',
@@ -18,7 +19,10 @@ export function renderSafeKaTeX(
   rawLatex: string,
   displayMode: boolean
 ): { html: string; ok: boolean } {
-  const cleaned = rawLatex.trim();
+  const cleaned = repairCorruptedLatexControls(String(rawLatex ?? ''))
+    .trim()
+    .replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
+    .replace(/\\end\{align\*?\}/g, '\\end{aligned}');
   if (!cleaned) return { html: '', ok: true };
 
   const attempt = (expr: string) =>
@@ -55,9 +59,11 @@ export function renderSafeKaTeX(
 type Segment =
   | { kind: 'text'; value: string }
   | { kind: 'code'; value: string }
+  | { kind: 'codeblock'; lang: string; value: string }
   | { kind: 'math'; value: string; display: boolean };
 
-function tokenizeMathAndCode(input: string): Segment[] {
+function tokenizeMathAndCode(rawInput: string): Segment[] {
+  const input = String(rawInput ?? '');
   const segments: Segment[] = [];
   let i = 0;
   let textBuf = '';
@@ -70,10 +76,25 @@ function tokenizeMathAndCode(input: string): Segment[] {
   };
 
   while (i < input.length) {
+    // 0. Fenced code blocks ```lang\n...\n```
+    if (input[i] === '`' && input[i + 1] === '`' && input[i + 2] === '`') {
+      const closeIdx = input.indexOf('```', i + 3);
+      if (closeIdx !== -1) {
+        flushText();
+        const inner = input.slice(i + 3, closeIdx);
+        const nl = inner.indexOf('\n');
+        const lang = nl >= 0 ? inner.slice(0, nl).trim() : '';
+        const codeBody = (nl >= 0 ? inner.slice(nl + 1) : inner).trimEnd();
+        segments.push({ kind: 'codeblock', lang, value: codeBody });
+        i = closeIdx + 3;
+        continue;
+      }
+    }
+
     // 1. Protect inline code spans `...`
     if (input[i] === '`') {
       const end = input.indexOf('`', i + 1);
-      if (end !== -1) {
+      if (end !== -1 && end > i + 1) {
         flushText();
         segments.push({ kind: 'code', value: input.slice(i + 1, end) });
         i = end + 1;
@@ -82,7 +103,7 @@ function tokenizeMathAndCode(input: string): Segment[] {
     }
 
     // 2. Display math $$...$$
-    if (input[i] === '$' && input[i + 1] === '$') {
+    if (input[i] === '$' && input[i + 1] === '$' && input[i - 1] !== '\\') {
       const end = input.indexOf('$$', i + 2);
       if (end !== -1) {
         flushText();
@@ -118,10 +139,10 @@ function tokenizeMathAndCode(input: string): Segment[] {
       }
     }
 
-    // 5. Inline math $...$ (guard against escaped \$ and currency like "$5 ")
+    // 5. Inline math $...$ (guard against escaped \$ and currency like "$50 ")
     if (input[i] === '$' && input[i - 1] !== '\\') {
       const nextCh = input[i + 1];
-      if (nextCh && nextCh !== ' ' && nextCh !== '\n' && nextCh !== '$') {
+      if (nextCh && nextCh !== '\n' && nextCh !== '$') {
         let end = i + 1;
         while (end < input.length) {
           if (input[end] === '$' && input[end - 1] !== '\\') break;
@@ -131,11 +152,13 @@ function tokenizeMathAndCode(input: string): Segment[] {
           }
           end++;
         }
-        if (end > i + 1 && end < input.length && input[end - 1] !== ' ') {
-          const candidate = input.slice(i + 1, end);
-          // Skip bare currency numbers like "$50" with no math operators/symbols
-          const looksCurrency = /^\d[\d,.]*$/.test(candidate.trim());
-          if (!looksCurrency) {
+        if (end > i + 1 && end < input.length) {
+          const rawCandidate = input.slice(i + 1, end);
+          const candidate = rawCandidate.trim();
+          const hasPaddedSpace = rawCandidate !== candidate;
+          const looksCurrency = /^\d[\d,.]*$/.test(candidate);
+          const looksLikeMath = /[\\^_=+\-*/<>()[\]{}|]/.test(candidate);
+          if (candidate.length > 0 && !looksCurrency && (!hasPaddedSpace || looksLikeMath)) {
             flushText();
             segments.push({ kind: 'math', value: candidate, display: false });
             i = end + 1;
@@ -153,14 +176,29 @@ function tokenizeMathAndCode(input: string): Segment[] {
   return segments;
 }
 
-function renderBoldInline(text: string, keyPrefix: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+function renderFormattedInline(text: string, keyPrefix: string): React.ReactNode[] {
+  // Strip markdown heading hashes at start of lines cleanly
+  const normalized = text.replace(/(^|\n)#{1,4}\s+/g, '$1');
+  const parts = normalized.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={`${keyPrefix}-b-${idx}`} className="font-semibold text-[var(--text-primary)]">
           {part.slice(2, -2)}
         </strong>
+      );
+    }
+    if (
+      part.startsWith('*') &&
+      part.endsWith('*') &&
+      part.length > 2 &&
+      !part.startsWith('**') &&
+      !part.startsWith('* ')
+    ) {
+      return (
+        <em key={`${keyPrefix}-i-${idx}`} className="italic text-[var(--text-primary)]">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     return <React.Fragment key={`${keyPrefix}-t-${idx}`}>{part}</React.Fragment>;
@@ -174,8 +212,21 @@ interface MathRichTextProps {
 
 export function MathRichText({ text, className = '' }: MathRichTextProps) {
   const rendered = useMemo(() => {
-    const segments = tokenizeMathAndCode(text);
+    const safeText = typeof text === 'string' ? text : String(text ?? '');
+    // Unwrap **$...$** so bold delimiters do not leak as raw stars around math
+    const preCleaned = safeText.replace(/\*\*\$([^$\n]+)\$\*\*/g, '$$$1$$');
+    const segments = tokenizeMathAndCode(preCleaned);
     return segments.map((seg, idx) => {
+      if (seg.kind === 'codeblock') {
+        return (
+          <span
+            key={`cb-${idx}`}
+            className="block my-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--code-bg)] text-[var(--code-ink)] p-3 font-mono text-[11px] leading-relaxed overflow-x-auto whitespace-pre"
+          >
+            {seg.value}
+          </span>
+        );
+      }
       if (seg.kind === 'code') {
         return (
           <code
@@ -202,7 +253,7 @@ export function MathRichText({ text, className = '' }: MathRichTextProps) {
           return (
             <span
               key={`md-${idx}`}
-              className="block my-2 max-w-full overflow-x-auto py-0.5"
+              className="block my-2 max-w-full overflow-x-auto overflow-y-hidden py-0.5"
               dangerouslySetInnerHTML={{ __html: res.html }}
             />
           );
@@ -210,12 +261,16 @@ export function MathRichText({ text, className = '' }: MathRichTextProps) {
         return (
           <span
             key={`mi-${idx}`}
-            className="inline-block align-baseline"
+            className="inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden"
             dangerouslySetInnerHTML={{ __html: res.html }}
           />
         );
       }
-      return <React.Fragment key={`tx-${idx}`}>{renderBoldInline(seg.value, `tx-${idx}`)}</React.Fragment>;
+      return (
+        <React.Fragment key={`tx-${idx}`}>
+          {renderFormattedInline(seg.value, `tx-${idx}`)}
+        </React.Fragment>
+      );
     });
   }, [text]);
 

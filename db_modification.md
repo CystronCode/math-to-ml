@@ -31,7 +31,7 @@ The script is **idempotent** (`create table if not exists`, `add column if not e
 
 | Table | Purpose | RLS Policy |
 | :--- | :--- | :--- |
-| `public.profiles` | User profile, stage, goal, `learner_memory`, and **`role`** (`'student'` \| `'admin'`) | Users read/update only their own row |
+| `public.profiles` | User profile, stage, goal, `learner_memory`, **`curated_track`** (active customized playlist JSONB), and **`role`** (`'student'` \| `'admin'`) | Users read/update only their own row |
 | `public.concept_progress` | Mastery tags (`refresh`, `getting_clear`, `solid`) | Strictly per `auth.uid()` |
 | `public.weak_prerequisites` | Flagged math roots queued for revision | Strictly per `auth.uid()` |
 | `public.concept_notes` | Personal study notes (up to 5,000 chars) | Strictly per `auth.uid()` |

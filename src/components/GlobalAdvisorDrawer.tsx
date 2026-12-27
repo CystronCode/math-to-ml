@@ -2,9 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Loader2, MessageSquare, RotateCcw, Send, X } from 'lucide-react';
+import { ArrowRight, Loader2, RotateCcw, Send, X } from 'lucide-react';
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
+import { buildCuratedTrack } from '@/lib/curationEngine';
 import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
 import type { TutorMessage, TutorProposedAction } from '@/lib/types';
 
@@ -18,8 +19,12 @@ export function GlobalAdvisorDrawer() {
     weakQueue,
     mistakes,
     learnerMemory,
+    masteryBeliefs,
+    curatedTrack,
+    setCuratedTrack,
     isOnline,
     openOutsideTopicRequest,
+    showToast,
   } = usePortal();
 
   const [open, setOpen] = useState(false);
@@ -27,6 +32,7 @@ export function GlobalAdvisorDrawer() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const seqRef = useRef(1);
 
   useEffect(() => {
     saveTutorThread(THREAD_KEY, messages);
@@ -37,6 +43,12 @@ export function GlobalAdvisorDrawer() {
       scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
     }
   }, [messages, busy, open]);
+
+  useEffect(() => {
+    const onToggle = () => setOpen((prev) => !prev);
+    window.addEventListener('mathtoml:toggle-advisor', onToggle);
+    return () => window.removeEventListener('mathtoml:toggle-advisor', onToggle);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -66,89 +78,102 @@ export function GlobalAdvisorDrawer() {
     };
   }, [preferences, progress, weakQueue, mistakes]);
 
-  async function sendQuestion(rawText: string) {
-    const q = rawText.trim();
-    if (q.length < 2 || busy) return;
+  const sendQuestion = React.useCallback(
+    async (rawText: string) => {
+      const q = rawText.trim();
+      if (q.length < 2 || busy) return;
 
-    const userMsg: TutorMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      content: q,
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-    setInput('');
-    setBusy(true);
-
-    try {
-      const history = messages.slice(-10).map((m) => ({
-        role: m.role,
-        content: m.content.slice(0, 750),
-      }));
-
-      const res = await fetch('/api/explain', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          intent: 'advisor',
-          mode: learnerMemory.preferredDepth || preferences.mode,
-          question: q,
-          history,
-          learnerMemory,
-          userContext,
-          weakRoots: userContext.weakRoots,
-        }),
-      });
-
-      const data = (await res.json()) as {
-        answer?: string;
-        actions?: TutorProposedAction[];
-        fallbackUsed?: boolean;
-        blockedByGuardrail?: boolean;
-        error?: string;
+      const stamp = new Date().toISOString();
+      const seq = seqRef.current++;
+      const userMsg: TutorMessage = {
+        id: `u-${seq}-${stamp}`,
+        role: 'user',
+        content: q,
+        createdAt: stamp,
       };
+      setMessages((prev) => [...prev, userMsg]);
+      setInput('');
+      setBusy(true);
 
-      if (!res.ok) {
+      try {
+        const history = messages.slice(-10).map((m) => ({
+          role: m.role,
+          content: m.content.slice(0, 750),
+        }));
+
+        const res = await fetch('/api/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            intent: 'advisor',
+            mode: learnerMemory.preferredDepth || preferences.mode,
+            question: q,
+            history,
+            learnerMemory,
+            userContext,
+            weakRoots: userContext.weakRoots,
+          }),
+        });
+
+        const data = (await res.json()) as {
+          answer?: string;
+          actions?: TutorProposedAction[];
+          toolTrace?: string[];
+          diagnostic?: string | null;
+          fallbackUsed?: boolean;
+          blockedByGuardrail?: boolean;
+          error?: string;
+        };
+
+        const replyStamp = new Date().toISOString();
+        const replySeq = seqRef.current++;
+
+        if (!res.ok) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `e-${replySeq}`,
+              role: 'assistant',
+              content: data.error ?? 'Could not reach the Study Advisor right now.',
+              createdAt: replyStamp,
+            },
+          ]);
+          return;
+        }
+
         setMessages((prev) => [
           ...prev,
           {
-            id: `e-${Date.now()}`,
+            id: `a-${replySeq}`,
             role: 'assistant',
-            content: data.error ?? 'Could not reach the Study Advisor right now.',
+            content: data.answer ?? 'No response returned.',
+            actions: Array.isArray(data.actions) ? data.actions : [],
+            toolTrace: Array.isArray(data.toolTrace) ? data.toolTrace : undefined,
+            diagnostic: data.diagnostic ?? null,
+            fallbackUsed: Boolean(data.fallbackUsed),
+            blockedByGuardrail: Boolean(data.blockedByGuardrail),
+            createdAt: replyStamp,
+          },
+        ]);
+      } catch {
+        const errSeq = seqRef.current++;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${errSeq}`,
+            role: 'assistant',
+            content:
+              'Network request failed. Your saved conversation history remains stored locally in this browser.',
+            fallbackUsed: true,
             createdAt: new Date().toISOString(),
           },
         ]);
-        return;
+      } finally {
+        setBusy(false);
       }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          content: data.answer ?? 'No response returned.',
-          actions: Array.isArray(data.actions) ? data.actions : [],
-          fallbackUsed: Boolean(data.fallbackUsed),
-          blockedByGuardrail: Boolean(data.blockedByGuardrail),
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content:
-            'Network request failed. Your saved conversation history remains stored locally in this browser.',
-          fallbackUsed: true,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [busy, messages, learnerMemory, preferences.mode, userContext]
+  );
 
   function handleAction(action: TutorProposedAction) {
     if (action.type === 'jump_to_prereq') {
@@ -157,6 +182,26 @@ export function GlobalAdvisorDrawer() {
     } else if (action.type === 'open_bridge_card') {
       setOpen(false);
       openOutsideTopicRequest(action.topic);
+    } else if (action.type === 'open_dynamic_topic') {
+      setOpen(false);
+      router.push(`/topic/${action.slug}`);
+    } else if (action.type === 'curate_study_track') {
+      const prevTrack = curatedTrack;
+      const newTrack = buildCuratedTrack({
+        goalTitle: action.goalTitle,
+        targetIds: action.conceptIds,
+        customTopics: action.customTopics,
+        beliefs: masteryBeliefs,
+        progress,
+        persona: preferences.persona,
+      });
+      void setCuratedTrack(newTrack);
+      setOpen(false);
+      router.push('/map');
+      showToast(`Activated "${newTrack.goalTitle}" (${newTrack.steps.length} steps)`, {
+        label: 'Undo',
+        onClick: () => void setCuratedTrack(prevTrack),
+      });
     }
   }
 
@@ -167,23 +212,13 @@ export function GlobalAdvisorDrawer() {
   ];
 
   if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="Open Math-to-AI Study Advisor"
-        className="fixed bottom-6 right-6 z-40 inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[var(--text-primary)] text-[var(--canvas)] border border-[var(--border-hairline)] text-xs font-medium hover:opacity-90 transition-opacity duration-150 print:hidden"
-      >
-        <MessageSquare className="w-4 h-4" strokeWidth={1.75} />
-        <span>Ask AI Advisor</span>
-      </button>
-    );
+    return null;
   }
 
   return (
     <aside
       aria-label="Global Math-to-AI Study Advisor"
-      className="view-fade fixed bottom-6 right-6 z-50 w-[400px] max-w-[calc(100vw-32px)] h-[580px] max-h-[calc(100dvh-96px)] flex flex-col rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden print:hidden"
+      className="view-fade fixed top-20 right-4 sm:right-6 z-50 w-[400px] max-w-[calc(100vw-32px)] h-[560px] max-h-[calc(100dvh-104px)] flex flex-col rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden print:hidden"
     >
       {/* Header */}
       <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
@@ -264,9 +299,27 @@ export function GlobalAdvisorDrawer() {
               <div className="whitespace-pre-wrap">
                 {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
               </div>
-              {msg.fallbackUsed && (
+              {msg.toolTrace && msg.toolTrace.length > 0 && (
+                <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
+                  <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
+                    Agent trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
+                  </summary>
+                  <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
+                    {msg.toolTrace.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              {msg.diagnostic && (
+                <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
+                  <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
+                  {msg.diagnostic}
+                </div>
+              )}
+              {msg.fallbackUsed && !msg.diagnostic && (
                 <div className="text-[11px] font-mono text-[var(--amber)]">
-                  Local context-aware response
+                  Graph-curated local response
                 </div>
               )}
               {msg.actions && msg.actions.length > 0 && (

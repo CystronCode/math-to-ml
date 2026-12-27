@@ -30,9 +30,7 @@ export function AdminConsoleView() {
   const [mlLatex, setMlLatex] = useState('');
   const [saving, setSaving] = useState(false);
 
-  async function load() {
-    setLoading(true);
-    setError(null);
+  async function fetchConcepts() {
     try {
       const res = await fetch('/api/admin/concepts');
       const data = (await res.json()) as { concepts?: AdminConceptRow[]; error?: string };
@@ -41,6 +39,7 @@ export function AdminConsoleView() {
         setConcepts([]);
       } else {
         setConcepts(data.concepts ?? []);
+        setError(null);
       }
     } catch {
       setError('Could not load admin concepts.');
@@ -49,8 +48,34 @@ export function AdminConsoleView() {
     }
   }
 
+  async function load() {
+    setLoading(true);
+    setError(null);
+    await fetchConcepts();
+  }
+
   useEffect(() => {
-    void load();
+    let active = true;
+    fetch('/api/admin/concepts')
+      .then(async (res) => {
+        const data = (await res.json()) as { concepts?: AdminConceptRow[]; error?: string };
+        if (!active) return;
+        if (!res.ok) {
+          setError(data.error ?? 'Admin access required.');
+          setConcepts([]);
+        } else {
+          setConcepts(data.concepts ?? []);
+        }
+      })
+      .catch(() => {
+        if (active) setError('Could not load admin concepts.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleCreate(e: React.FormEvent) {

@@ -1,4 +1,5 @@
 import type { Concept, PracticeDrill, QuizQuestion, SymbolMeaning } from '@/lib/types';
+import { CONCEPT_DEEP_DIVES } from '@/data/conceptDeepGuides';
 import { CONCEPT_ENRICHMENT } from '@/data/conceptEnrichment';
 import { SEM7_CONCEPTS } from '@/data/sem7Concepts';
 
@@ -1821,9 +1822,13 @@ export const CONCEPTS: Concept[] = [
       whereUsed: extra?.whereUsed ?? base.whereUsed,
       whyUsed: extra?.whyUsed ?? base.whyUsed,
       libraryShortcut: extra?.libraryShortcut ?? base.libraryShortcut,
+      deepDive: CONCEPT_DEEP_DIVES[base.id],
     };
   }),
-  ...SEM7_CONCEPTS,
+  ...SEM7_CONCEPTS.map((sem7): Concept => ({
+    ...sem7,
+    deepDive: sem7.deepDive ?? CONCEPT_DEEP_DIVES[sem7.id],
+  })),
 ];
 
 export const CONCEPT_MAP: Record<string, Concept> = Object.fromEntries(

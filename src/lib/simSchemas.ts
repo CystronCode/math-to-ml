@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
+export const simLabMissionSchema = z.object({
+  id: z.string().min(1).max(48),
+  prompt: z.string().min(4).max(220),
+  hint: z.string().min(2).max(220),
+  successPredicate: z.string().min(2).max(180),
+  successSummary: z.string().min(4).max(200),
+});
+
 export const simSliderSchema = z.object({
-  key: z.string().regex(/^[a-z][a-z0-9_]{0,16}$/),
+  key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,16}$/),
   label: z.string().min(1).max(40),
   min: z.number().finite(),
   max: z.number().finite(),
@@ -19,6 +27,7 @@ export const functionPlot1DSpecSchema = z.object({
   expression: z.string().min(1).max(160),
   showDerivative: z.boolean().default(true),
   sliders: z.array(simSliderSchema).max(4).default([]),
+  labMission: simLabMissionSchema.optional(),
 });
 
 export const barComparisonSpecSchema = z.object({
@@ -29,6 +38,7 @@ export const barComparisonSpecSchema = z.object({
   labels: z.array(z.string().min(1).max(20)).min(2).max(8),
   expressions: z.array(z.string().min(1).max(120)).min(2).max(8),
   sliders: z.array(simSliderSchema).max(4).default([]),
+  labMission: simLabMissionSchema.optional(),
 });
 
 export const vectorTransform2DSpecSchema = z.object({
@@ -37,6 +47,7 @@ export const vectorTransform2DSpecSchema = z.object({
   subtitle: z.string().max(180).optional(),
   formulaLatex: z.string().max(180).optional(),
   sliders: z.array(simSliderSchema).max(4).default([]),
+  labMission: simLabMissionSchema.optional(),
 });
 
 export const dynamicSimSpecSchema = z.discriminatedUnion('kind', [

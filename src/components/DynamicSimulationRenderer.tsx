@@ -1,13 +1,27 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { CheckCircle2, RotateCcw } from 'lucide-react';
 import { evaluateSafeExpr } from '@/lib/safeExpr';
 import type { DynamicSimSpec } from '@/lib/simSchemas';
+import { evaluateLabMission } from '@/lib/simulations';
+import type { SimLabMission } from '@/lib/types';
 import { useVizTheme } from '@/lib/useVizTheme';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 
-export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
+interface DynamicSimulationRendererProps {
+  spec: DynamicSimSpec;
+  mission?: SimLabMission;
+  missionCompleted?: boolean;
+  onMissionComplete?: (missionId: string) => void;
+}
+
+export function DynamicSimulationRenderer({
+  spec,
+  mission,
+  missionCompleted = false,
+  onMissionComplete,
+}: DynamicSimulationRendererProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const palette = useVizTheme();
 
@@ -18,7 +32,32 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
   }, [spec]);
 
   const [params, setParams] = useState<Record<string, number>>(initialParams);
-  const [exprError, setExprError] = useState<string | null>(null);
+  const [showHint, setShowHint] = useState(false);
+
+  const exprError = useMemo(() => {
+    try {
+      if (spec.kind === 'function_plot_1d') {
+        evaluateSafeExpr(spec.expression, { ...params, x: 0 });
+      } else if (spec.kind === 'bar_comparison') {
+        for (const ex of spec.expressions) evaluateSafeExpr(ex, params);
+      }
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : 'Invalid simulation expression.';
+    }
+  }, [spec, params]);
+
+  const activeMission = mission ?? spec.labMission;
+  const satisfiedNow = useMemo(
+    () => (activeMission ? evaluateLabMission(activeMission.successPredicate, params) : false),
+    [activeMission, params]
+  );
+
+  useEffect(() => {
+    if (activeMission && satisfiedNow && !missionCompleted && onMissionComplete) {
+      onMissionComplete(activeMission.id);
+    }
+  }, [activeMission, satisfiedNow, missionCompleted, onMissionComplete]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -40,8 +79,6 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
     ctx.fillRect(0, 0, w, h);
 
     try {
-      setExprError(null);
-
       if (spec.kind === 'function_plot_1d') {
         const samples = 160;
         const xs: number[] = [];
@@ -68,10 +105,11 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
         const yMax = finiteVals.length ? Math.max(0.5, ...finiteVals) : 2;
         const padX = 28;
         const padY = 24;
-        const mapX = (x: number) => padX + ((x - spec.xMin) / (spec.xMax - spec.xMin)) * (w - padX * 2);
-        const mapY = (y: number) => h - padY - ((y - yMin) / (yMax - yMin || 1)) * (h - padY * 2);
+        const mapX = (x: number) =>
+          padX + ((x - spec.xMin) / (spec.xMax - spec.xMin)) * (w - padX * 2);
+        const mapY = (y: number) =>
+          h - padY - ((y - yMin) / (yMax - yMin || 1)) * (h - padY * 2);
 
-        // Axes
         ctx.strokeStyle = palette.gridMajor;
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -85,7 +123,6 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
         }
         ctx.stroke();
 
-        // Primary curve
         ctx.strokeStyle = palette.primary;
         ctx.lineWidth = 2.2;
         ctx.beginPath();
@@ -98,7 +135,6 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
         });
         ctx.stroke();
 
-        // Derivative overlay
         if (spec.showDerivative) {
           ctx.setLineDash([4, 4]);
           ctx.strokeStyle = palette.accent;
@@ -123,7 +159,7 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
         const padX = 28;
         const base = h - 32;
         const slot = (w - padX * 2) / vals.length;
-        const bw = Math.min(48, slot - 12);
+        const bw = Math.min(54, slot - 16);
 
         ctx.strokeStyle = palette.gridMajor;
         ctx.beginPath();
@@ -133,21 +169,20 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
 
         vals.forEach((v, idx) => {
           const val = Number.isFinite(v) ? v : 0;
-          const bh = (Math.abs(val) / maxAbs) * (h - 72);
+          const bh = (Math.abs(val) / maxAbs) * (h - 76);
           const x = padX + idx * slot + (slot - bw) / 2;
           ctx.fillStyle = idx % 2 === 0 ? palette.primary : palette.secondary;
           ctx.fillRect(x, base - bh, bw, Math.max(3, bh));
           ctx.fillStyle = palette.text;
           ctx.font = '500 10px ui-monospace, monospace';
           ctx.textAlign = 'center';
-          ctx.fillText(val.toFixed(2), x + bw / 2, base - bh - 6);
+          ctx.fillText(val.toFixed(1), x + bw / 2, base - bh - 6);
           ctx.fillStyle = palette.textMuted;
           ctx.fillText(spec.labels[idx] ?? `Item ${idx + 1}`, x + bw / 2, h - 12);
         });
         return;
       }
 
-      // vector_transform_2d
       const a = params.a ?? 1;
       const b = params.b ?? 0.3;
       const c = params.c ?? 0;
@@ -183,10 +218,12 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
 
       drawVec(a, c, palette.primary, `Te₁(${a.toFixed(1)}, ${c.toFixed(1)})`);
       drawVec(b, d, palette.secondary, `Te₂(${b.toFixed(1)}, ${d.toFixed(1)})`);
-    } catch (err) {
-      setExprError(err instanceof Error ? err.message : 'Invalid simulation expression.');
+    } catch {
+      // Syntax error surfaced via exprError memo banner
     }
   }, [spec, params, palette]);
+
+  const isDone = missionCompleted || satisfiedNow;
 
   return (
     <div className="space-y-4">
@@ -206,6 +243,46 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
           <span>Reset</span>
         </button>
       </div>
+
+      {/* Interactive Hands-On Lab Mission */}
+      {activeMission && (
+        <div
+          className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+            isDone
+              ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
+              : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`font-mono text-[11px] font-medium ${
+                isDone ? 'text-[var(--sage)]' : 'text-[var(--amber)]'
+              }`}
+            >
+              {isDone ? 'Hands-on Lab Mission · Verified' : 'Hands-on Lab Mission · Drag sliders below'}
+            </span>
+            {!isDone && (
+              <button
+                type="button"
+                onClick={() => setShowHint((v) => !v)}
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+              >
+                {showHint ? 'Hide hint' : 'Need a hint?'}
+              </button>
+            )}
+          </div>
+          <p className="text-[var(--text-primary)] leading-relaxed">{activeMission.prompt}</p>
+          {showHint && !isDone && (
+            <p className="text-[var(--text-secondary)]">{activeMission.hint}</p>
+          )}
+          {isDone && (
+            <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+              <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>{activeMission.successSummary}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface)]">
         <canvas ref={canvasRef} className="w-full h-[240px] block" />
@@ -238,7 +315,9 @@ export function DynamicSimulationRenderer({ spec }: { spec: DynamicSimSpec }) {
                 max={s.max}
                 step={s.step}
                 value={params[s.key] ?? s.defaultValue}
-                onChange={(e) => setParams((prev) => ({ ...prev, [s.key]: parseFloat(e.target.value) }))}
+                onChange={(e) =>
+                  setParams((prev) => ({ ...prev, [s.key]: parseFloat(e.target.value) }))
+                }
                 className="w-full accent-[var(--accent)]"
               />
             </label>

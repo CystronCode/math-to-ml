@@ -52,7 +52,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="font-sans antialiased min-h-dvh flex flex-col bg-[var(--canvas)] text-[var(--text-primary)]">
+      <body className="font-sans antialiased min-h-dvh flex flex-col spatial-mesh-bg text-[var(--text-primary)]">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--accent)] focus:text-[var(--accent-ink)] focus:text-xs focus:font-medium"

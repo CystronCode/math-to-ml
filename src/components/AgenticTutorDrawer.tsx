@@ -16,6 +16,7 @@ import type { Concept, LearnerMemoryProfile, TutorMessage, TutorProposedAction }
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
 import { CONCEPT_MAP } from '@/data/concepts';
+import { buildCuratedTrack } from '@/lib/curationEngine';
 import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
 
 interface AgenticTutorDrawerProps {
@@ -46,6 +47,9 @@ export function AgenticTutorDrawer({
     mistakes,
     weakQueue,
     learnerMemory,
+    masteryBeliefs,
+    curatedTrack,
+    setCuratedTrack,
     isOnline,
     updateLearnerMemory,
     resetLearnerMemory,
@@ -122,6 +126,8 @@ export function AgenticTutorDrawer({
       const data = (await res.json()) as {
         answer?: string;
         actions?: TutorProposedAction[];
+        toolTrace?: string[];
+        diagnostic?: string | null;
         memoryHint?: string | null;
         fallbackUsed?: boolean;
         error?: string;
@@ -145,6 +151,8 @@ export function AgenticTutorDrawer({
         role: 'assistant',
         content: data.answer ?? 'No response returned.',
         actions: Array.isArray(data.actions) ? data.actions : [],
+        toolTrace: Array.isArray(data.toolTrace) ? data.toolTrace : undefined,
+        diagnostic: data.diagnostic ?? null,
         appliedActionIds: [],
         fallbackUsed: Boolean(data.fallbackUsed),
         createdAt: new Date().toISOString(),
@@ -217,6 +225,25 @@ export function AgenticTutorDrawer({
     } else if (action.type === 'open_bridge_card') {
       openOutsideTopicRequest(action.topic);
       return;
+    } else if (action.type === 'open_dynamic_topic') {
+      router.push(`/topic/${action.slug}`);
+      return;
+    } else if (action.type === 'curate_study_track') {
+      const prevTrack = curatedTrack;
+      const newTrack = buildCuratedTrack({
+        goalTitle: action.goalTitle,
+        targetIds: action.conceptIds,
+        customTopics: action.customTopics,
+        beliefs: masteryBeliefs,
+        progress,
+        persona: preferences.persona,
+      });
+      await setCuratedTrack(newTrack);
+      undoFn = () => {
+        void setCuratedTrack(prevTrack);
+        showToast('Reverted study track');
+      };
+      showToast(`Activated "${newTrack.goalTitle}" on Map`);
     }
 
     if (undoFn) {
@@ -257,7 +284,7 @@ export function AgenticTutorDrawer({
   return (
     <aside
       aria-label="Math-to-ML Study Tutor"
-      className="view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[600px] lg:max-h-[calc(100dvh-112px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden"
+      className="view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-104px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden"
     >
       {/* Quiet Editorial Drawer Header (No Icon Tile) */}
       <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
@@ -416,8 +443,26 @@ export function AgenticTutorDrawer({
               <div className="whitespace-pre-wrap">
                 {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
               </div>
+              {msg.toolTrace && msg.toolTrace.length > 0 && (
+                <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
+                  <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
+                    Agent trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
+                  </summary>
+                  <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
+                    {msg.toolTrace.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
 
-              {msg.fallbackUsed && (
+              {msg.diagnostic && (
+                <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
+                  <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
+                  {msg.diagnostic}
+                </div>
+              )}
+              {msg.fallbackUsed && !msg.diagnostic && (
                 <div className="text-[11px] font-mono text-[var(--amber)]">
                   Local study helper response
                 </div>

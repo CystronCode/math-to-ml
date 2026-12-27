@@ -213,7 +213,7 @@ describe('API Validation & v2 -> v3 Local Storage Migration', () => {
     ).toBe(true);
   });
 
-  it('migrates legacy v2 localStorage workspace cleanly into v3', () => {
+  it('migrates legacy v2 localStorage workspace cleanly into v4', () => {
     resetLocalData();
     window.localStorage.setItem(
       'mathtoml:workspace:v2',
@@ -224,7 +224,7 @@ describe('API Validation & v2 -> v3 Local Storage Migration', () => {
       })
     );
     const snap = getWorkspaceSnapshot();
-    expect(snap.version).toBe(3);
+    expect(snap.version).toBe(4);
     expect(snap.progress.backprop).toBe('solid');
     expect(snap.notes.backprop?.body).toBe('Chain rule memo');
     expect(snap.bridgeCards).toEqual([]);

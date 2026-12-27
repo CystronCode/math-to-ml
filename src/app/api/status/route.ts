@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
+import { detectConfiguredProvider } from '@/lib/llmProvider';
 
 export async function GET() {
   const requestId = crypto.randomUUID();
   const supabaseConfigured = isSupabaseConfigured();
-  const aiConfigured = Boolean(process.env.GROQ_API_KEY?.trim());
+  const det = detectConfiguredProvider();
+  const aiConfigured = det.provider !== 'none';
   const googleOAuthEnabled =
     supabaseConfigured && process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
   const contactUrl = process.env.NEXT_PUBLIC_CONTACT_URL?.trim() || null;
@@ -14,10 +16,12 @@ export async function GET() {
     {
       supabaseConfigured,
       aiConfigured,
+      aiProvider: det.provider,
+      aiDiagnostic: det.configWarning,
       googleOAuthEnabled,
       contactUrl,
-      schemaVersion: 'v3',
-      defaultModel: process.env.GROQ_MODEL?.trim() || 'openai/gpt-oss-120b',
+      schemaVersion: 'v4',
+      defaultModel: det.model,
     },
     {
       headers: {

@@ -12,23 +12,24 @@ import {
   type Edge,
   type Node,
 } from '@xyflow/react';
-import { ArrowRight, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Search, Sparkles } from 'lucide-react';
 import {
   CONCEPT_MAP,
   CONCEPTS,
-  DOMAIN_OPTIONS,
   getRecursivePowers,
   getRecursiveRoots,
   POWERS_MAP,
   SEM_STAGE_META,
-  YEAR_OPTIONS,
 } from '@/data/concepts';
+import { getDeepDiveForConcept } from '@/data/conceptDeepGuides';
+import { inferLearnerFrontier } from '@/lib/adaptiveUnderstanding';
 import { usePortal } from '@/components/PortalProvider';
 import { useVizTheme } from '@/lib/useVizTheme';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
+import { CurationBuilderPanel } from '@/components/CurationBuilderPanel';
 import { DailyCheckCard } from '@/components/DailyCheckCard';
 import { suggestTypoMatches } from '@/components/CommandPalette';
-import { slugifyTopic } from '@/lib/curriculum';
+import { slugifyTopic } from '@/lib/slug';
 import type { Concept } from '@/lib/types';
 
 const DOMAIN_ORDER = [
@@ -39,6 +40,16 @@ const DOMAIN_ORDER = [
   'ML & Deep Learning',
 ] as const;
 
+type ExplorerTab =
+  | 'recommended'
+  | 'sem-1'
+  | 'sem-2'
+  | 'sem-3'
+  | 'sem-4'
+  | 'sem-5'
+  | 'sem-6'
+  | 'sem-7';
+
 export function ConceptMapView() {
   const searchParams = useSearchParams();
   const focusParam = searchParams.get('focus');
@@ -48,100 +59,89 @@ export function ConceptMapView() {
     preferences,
     progress,
     weakQueue,
-    setPreferencesOpen,
+    masteryBeliefs,
+    completedMissions,
     openOutsideTopicRequest,
   } = usePortal();
 
-  const [viewMode, setViewMode] = useState<'pathway' | 'full_map' | 'outline'>('pathway');
+  const frontier = useMemo(
+    () =>
+      inferLearnerFrontier({
+        fallbackYear: preferences.year,
+        lastConceptId: preferences.lastConceptId,
+        beliefs: masteryBeliefs,
+        progress,
+        weakQueue,
+        completedMissions,
+      }),
+    [
+      preferences.year,
+      preferences.lastConceptId,
+      masteryBeliefs,
+      progress,
+      weakQueue,
+      completedMissions,
+    ]
+  );
+
+  const [viewMode, setViewMode] = useState<'pathway' | 'full_map'>('pathway');
+  const [activeScrollTab, setActiveScrollTab] = useState<ExplorerTab>('recommended');
+  const [pillarFilter, setPillarFilter] = useState<string>('ALL');
   const [mapLayout, setMapLayout] = useState<'semester' | 'pillar'>('semester');
-  const [domainFilter, setDomainFilter] = useState<string>('ALL');
   const [isolatePath, setIsolatePath] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const prefYear = preferences.year;
-
-  // Recommended pathway (non-empty for all Stages 1–4 including Sem 7)
-  const recommendedPath = useMemo(() => {
-    const picks: Array<{ concept: Concept; reason: string; badgeCls: string }> = [];
-    const seen = new Set<string>();
-
-    for (const w of weakQueue) {
-      const c = CONCEPT_MAP[w.rootId];
-      if (c && !seen.has(c.id)) {
-        seen.add(c.id);
-        picks.push({
-          concept: c,
-          reason: `Flagged root from ${CONCEPT_MAP[w.conceptId]?.title ?? 'Readiness Check'}`,
-          badgeCls:
-            'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]',
-        });
-      }
-      if (picks.length >= 2) break;
-    }
-
-    const yearObj = YEAR_OPTIONS.find((y) => y.year === prefYear) ?? YEAR_OPTIONS[2];
-    const semMin = yearObj.year === 4 ? 7 : (yearObj.year - 1) * 2 + 1;
-    const semMax = yearObj.year === 4 ? 7 : yearObj.year * 2;
-
-    const stageMatches = CONCEPTS.filter(
-      (c) => !seen.has(c.id) && c.sem >= semMin && c.sem <= semMax
-    ).sort((a, b) => {
-      const aScore = progress[a.id] === 'refresh' ? -2 : progress[a.id] === 'solid' ? 2 : 0;
-      const bScore = progress[b.id] === 'refresh' ? -2 : progress[b.id] === 'solid' ? 2 : 0;
-      return aScore - bScore || a.sem - b.sem;
-    });
-
-    for (const c of stageMatches) {
-      if (picks.length >= 4) break;
-      seen.add(c.id);
-      picks.push({
-        concept: c,
-        reason: `${yearObj.sems} · ${c.domain}`,
-        badgeCls:
-          'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
-      });
-    }
-
-    return picks;
-  }, [weakQueue, prefYear, progress]);
-
   const initialSelected =
     (focusParam && CONCEPT_MAP[focusParam] ? focusParam : null) ??
-    (preferences.lastConceptId && CONCEPT_MAP[preferences.lastConceptId]
-      ? preferences.lastConceptId
-      : null) ??
-    recommendedPath[0]?.concept.id ??
-    'grad-descent';
+    frontier.focusConcept.id;
 
   const [selectedId, setSelectedId] = useState<string>(initialSelected);
 
   const roots = useMemo(() => getRecursiveRoots(selectedId), [selectedId]);
   const powers = useMemo(() => getRecursivePowers(selectedId), [selectedId]);
 
-  const searchHits = useMemo(() => {
+  const heroConcept = frontier.focusConcept;
+  const heroDeepDive = useMemo(() => getDeepDiveForConcept(heroConcept), [heroConcept]);
+
+  // Concepts shown inside the active horizontal scroll tab (only 3–7 items at a time, NEVER a 28-card wall!)
+  const activeTabConcepts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return CONCEPTS.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        c.domain.toLowerCase().includes(q) ||
-        c.summary.toLowerCase().includes(q) ||
-        `sem ${c.sem}`.includes(q)
-    ).slice(0, 6);
-  }, [searchQuery]);
+    if (q) {
+      return CONCEPTS.filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.domain.toLowerCase().includes(q) ||
+          c.summary.toLowerCase().includes(q) ||
+          `sem ${c.sem}`.includes(q)
+      );
+    }
+
+    let pool: Concept[];
+    if (activeScrollTab === 'recommended') {
+      pool = frontier.adaptiveStream.map((item) => item.concept);
+    } else {
+      const semNum = Number(activeScrollTab.replace('sem-', ''));
+      pool = CONCEPTS.filter((c) => c.sem === semNum);
+    }
+
+    if (pillarFilter !== 'ALL') {
+      pool = pool.filter((c) => c.domain === pillarFilter);
+    }
+    return pool;
+  }, [activeScrollTab, frontier.adaptiveStream, pillarFilter, searchQuery]);
 
   const typoHits = useMemo(
     () =>
-      searchQuery.trim().length >= 3 && searchHits.length === 0
+      searchQuery.trim().length >= 3 && activeTabConcepts.length === 0
         ? suggestTypoMatches(searchQuery)
         : [],
-    [searchQuery, searchHits.length]
+    [searchQuery, activeTabConcepts.length]
   );
 
-  // Build React Flow graph nodes + header banners for either By Sem 1-7 or By Math Pillar
+  // Build React Flow graph nodes
   const { rfNodes, rfEdges } = useMemo(() => {
     const visibleConcepts = CONCEPTS.filter(
-      (c) => domainFilter === 'ALL' || c.domain === domainFilter
+      (c) => pillarFilter === 'ALL' || c.domain === pillarFilter
     );
     const activeLineage = new Set<string>([selectedId, ...roots, ...powers]);
     const finalConcepts = isolatePath
@@ -152,8 +152,8 @@ export function ConceptMapView() {
     const nodes: Node[] = [];
     const columnBuckets = new Map<number, Concept[]>();
 
-    const hdrBg = palette.isDark ? '#1A1E27' : '#EFECE5';
-    const hdrBorder = palette.isDark ? 'rgba(238,236,231,0.14)' : 'rgba(28,32,41,0.12)';
+    const hdrBg = palette.isDark ? '#111827' : '#EEF2FF';
+    const hdrBorder = palette.isDark ? 'rgba(148,163,184,0.18)' : 'rgba(79,70,229,0.14)';
 
     if (mapLayout === 'semester') {
       SEM_STAGE_META.forEach((stage, colIdx) => {
@@ -169,9 +169,9 @@ export function ConceptMapView() {
             background: hdrBg,
             color: palette.textMuted,
             border: `1px solid ${hdrBorder}`,
-            borderRadius: 6,
+            borderRadius: 10,
             fontSize: 11,
-            fontWeight: 500,
+            fontWeight: 600,
             textAlign: 'left',
             pointerEvents: 'none',
           },
@@ -197,9 +197,9 @@ export function ConceptMapView() {
             background: hdrBg,
             color: palette.textMuted,
             border: `1px solid ${hdrBorder}`,
-            borderRadius: 6,
+            borderRadius: 10,
             fontSize: 11,
-            fontWeight: 500,
+            fontWeight: 600,
             textAlign: 'left',
             pointerEvents: 'none',
           },
@@ -223,18 +223,17 @@ export function ConceptMapView() {
         const isRoot = roots.has(c.id);
         const isPower = powers.has(c.id);
         const isDim = !isSel && !isRoot && !isPower;
-        const mastery = progress[c.id];
 
-        let bg = palette.isDark ? '#1A1E27' : '#FDFCFA';
-        let border = palette.isDark ? 'rgba(238,236,231,0.16)' : 'rgba(28,32,41,0.16)';
+        let bg = palette.isDark ? '#0F172A' : '#FFFFFF';
+        let border = palette.isDark ? 'rgba(148,163,184,0.18)' : 'rgba(15,23,42,0.12)';
         if (isSel) {
-          bg = palette.isDark ? '#1E2C3B' : '#EBF2F7';
+          bg = palette.isDark ? '#1E1B4B' : '#EEF2FF';
           border = palette.primary;
         } else if (isRoot) {
-          bg = palette.isDark ? '#2E221D' : '#F7EEEA';
+          bg = palette.isDark ? '#2E1065' : '#F5F3FF';
           border = palette.accent;
         } else if (isPower) {
-          bg = palette.isDark ? '#1B2D28' : '#EBF4F0';
+          bg = palette.isDark ? '#042F2E' : '#F0FDFA';
           border = palette.secondary;
         }
 
@@ -244,19 +243,8 @@ export function ConceptMapView() {
           data: {
             label: (
               <div className="text-left leading-snug">
-                <div className="flex items-center justify-between gap-1 text-[10px] font-mono opacity-75">
-                  <span>Sem {c.sem}</span>
-                  <span>
-                    {mastery === 'solid'
-                      ? 'Solid'
-                      : mastery === 'getting_clear'
-                        ? 'Clear'
-                        : mastery === 'refresh'
-                          ? 'Refresh'
-                          : ''}
-                  </span>
-                </div>
-                <div className="text-xs font-medium mt-0.5 line-clamp-2">{c.title}</div>
+                <div className="text-[10px] font-mono opacity-75">Sem {c.sem}</div>
+                <div className="text-xs font-semibold mt-0.5 line-clamp-2">{c.title}</div>
               </div>
             ),
           },
@@ -265,9 +253,9 @@ export function ConceptMapView() {
             background: bg,
             color: palette.text,
             border: `${isSel ? 2 : 1}px solid ${border}`,
-            borderRadius: 8,
-            padding: '8px 12px',
-            opacity: isDim ? 0.24 : 1,
+            borderRadius: 12,
+            padding: '9px 12px',
+            opacity: isDim ? 0.28 : 1,
             cursor: 'pointer',
           },
         });
@@ -294,352 +282,307 @@ export function ConceptMapView() {
           style: {
             stroke,
             strokeWidth: isRootEdge || isPowerEdge ? 2 : 1,
-            opacity: isRootEdge || isPowerEdge ? 0.92 : 0.28,
+            opacity: isRootEdge || isPowerEdge ? 0.94 : 0.32,
           },
         });
       }
     }
 
     return { rfNodes: nodes, rfEdges: edges };
-  }, [domainFilter, isolatePath, mapLayout, palette, powers, progress, roots, selectedId]);
+  }, [pillarFilter, isolatePath, mapLayout, palette, powers, roots, selectedId]);
 
   const selectedConcept = CONCEPT_MAP[selectedId] ?? CONCEPTS[0];
-  const lastConcept =
-    preferences.lastConceptId && CONCEPT_MAP[preferences.lastConceptId]
-      ? CONCEPT_MAP[preferences.lastConceptId]
-      : null;
 
-  const yearObj = YEAR_OPTIONS.find((y) => y.year === prefYear) ?? YEAR_OPTIONS[2];
+  const scrollTabs: Array<{ id: ExplorerTab; label: string; sub?: string }> = [
+    { id: 'recommended', label: 'For You', sub: `${frontier.adaptiveStream.length}` },
+    ...SEM_STAGE_META.map((s) => ({
+      id: `sem-${s.sem}` as ExplorerTab,
+      label: s.label,
+      sub: s.sub,
+    })),
+  ];
 
   return (
-    <section className="view-fade space-y-8 pb-12">
-      {/* Editorial Header + View Controls */}
-      <div className="space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <div className="text-xs font-mono text-[var(--text-secondary)]">
-              Curated sequence · {yearObj.label} ({yearObj.sems})
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-medium text-[var(--text-primary)] leading-tight">
-              Sem 1–7 Math → ML Learning Map
-            </h1>
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Explore all {CONCEPTS.length} connected concepts across Sem 1–7, trace math roots and
-              downstream ML uses, or search any outside-syllabus math topic.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div
-              className="inline-flex rounded-lg bg-[var(--surface-subtle)] p-1 border border-[var(--border-hairline)] text-xs font-medium"
-              role="group"
-              aria-label="Map view mode"
-            >
-              <button
-                type="button"
-                onClick={() => setViewMode('pathway')}
-                className={`px-3 py-1.5 rounded-[6px] transition-colors duration-150 ${
-                  viewMode === 'pathway'
-                    ? 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                }`}
-              >
-                Guided Pathway
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('full_map')}
-                className={`px-3 py-1.5 rounded-[6px] transition-colors duration-150 ${
-                  viewMode === 'full_map'
-                    ? 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                }`}
-              >
-                Full Graph
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('outline')}
-                className={`px-3 py-1.5 rounded-[6px] transition-colors duration-150 ${
-                  viewMode === 'outline'
-                    ? 'bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-hairline)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                }`}
-              >
-                Accessible Outline
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPreferencesOpen(true)}
-              className="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Stage &amp; Goal</span>
-            </button>
-          </div>
+    <section className="view-fade space-y-6 pb-12">
+      {/* Compact Header — Zero Unnecessary Blurb Paragraphs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
+            Sem 1–7 Math → ML Learning Map
+          </h1>
+          <span className="hidden sm:inline-block font-mono text-xs text-[var(--text-faint)]">
+            {CONCEPTS.length} connected concepts
+          </span>
         </div>
 
-        {/* Search Input + Outside-Syllabus Bridge Trigger */}
-        <div className="space-y-3">
-          <div className="relative">
-            <Search
-              className="w-4 h-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              strokeWidth={1.75}
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search any Sem 1–7 concept (e.g., Backpropagation, SVD, Shapley, Bellman) or enter an outside-syllabus math topic…"
-              aria-label="Search concepts or outside-syllabus math topics"
-              className="w-full h-11 pl-10 pr-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-colors duration-150"
-            />
-          </div>
-
-          {searchQuery.trim().length > 0 && (
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-4 space-y-3">
-              {searchHits.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {searchHits.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/concept/${c.id}`}
-                      className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] transition-colors duration-150"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)]">
-                        <span>{c.title}</span>
-                        <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                          Sem {c.sem}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[var(--text-secondary)] mt-1 line-clamp-2">
-                        {c.summary}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
-                    <div>
-                      <strong className="font-medium text-[var(--text-primary)]">
-                        &ldquo;{searchQuery.trim()}&rdquo; is outside the 28-concept core syllabus.
-                      </strong>
-                      <p className="text-[var(--text-secondary)] mt-1">
-                        Create a Math → ML Bridge Card with its KaTeX equation, NumPy example, and
-                        connected Sem 1–7 topics.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openOutsideTopicRequest(searchQuery.trim())}
-                        className="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--accent)] text-[var(--text-primary)] font-medium transition-colors duration-150"
-                      >
-                        <span>Quick Bridge Card</span>
-                      </button>
-                      <Link
-                        href={`/topic/${slugifyTopic(searchQuery.trim()) || 'topic'}`}
-                        className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] font-medium transition-colors duration-150"
-                      >
-                        <span>Open Dynamic Workspace</span>
-                        <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
-                      </Link>
-                    </div>
-                  </div>
-
-                  {typoHits.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[var(--text-secondary)] font-medium">Did you mean:</span>
-                      {typoHits.map((t) => (
-                        <Link
-                          key={t.id}
-                          href={`/concept/${t.id}`}
-                          className="px-2.5 py-1 rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] font-medium text-[var(--text-primary)]"
-                        >
-                          {t.title} (Sem {t.sem})
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+        <div
+          className="inline-flex rounded-xl glass-pill p-1 text-xs font-medium"
+          role="group"
+          aria-label="Map view mode"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode('pathway')}
+            className={`px-3.5 py-1.5 rounded-lg transition-all duration-150 ${
+              viewMode === 'pathway'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-xs border border-[var(--border-hairline)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+            }`}
+          >
+            Focus Studio
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('full_map')}
+            className={`px-3.5 py-1.5 rounded-lg transition-all duration-150 ${
+              viewMode === 'full_map'
+                ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-xs border border-[var(--border-hairline)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+            }`}
+          >
+            Dependency Graph
+          </button>
         </div>
       </div>
 
-      {/* Today's 3-Minute Adaptive Check */}
-      <DailyCheckCard />
-
-      {/* Quiet Resume Bar */}
-      {lastConcept && (
-        <div className="rounded-xl border border-[var(--border-hairline)] border-l-[3px] border-l-[var(--accent)] bg-[var(--surface)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-sm">
-            <span className="text-xs font-mono text-[var(--text-secondary)]">
-              Resume last concept
-            </span>
-            <span className="mx-2 text-[var(--border-strong)]">·</span>
-            <span className="font-medium text-[var(--text-primary)]">
-              Sem {lastConcept.sem} · {lastConcept.title}
-            </span>
-          </div>
-          <Link
-            href={`/concept/${lastConcept.id}`}
-            className="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium transition-colors duration-150"
-          >
-            <span>Continue studying</span>
-            <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
-          </Link>
-        </div>
-      )}
-
-      {/* VIEW 1: GUIDED PATHWAY + ALL 28 SEM 1–7 CONCEPTS */}
       {viewMode === 'pathway' && (
-        <div className="space-y-12">
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-2xl font-medium text-[var(--text-primary)]">
-                Recommended Starting Path ({recommendedPath.length})
-              </h2>
-              <span className="text-xs text-[var(--text-secondary)]">
-                Showing {recommendedPath.length} prioritized · All {CONCEPTS.length} concepts below
-              </span>
+        <>
+          {/* HERO SPOTLIGHT: Immediate Visceral Math → ML Connection (Personalised Automatically!) */}
+          <div className="rounded-2xl glass-panel p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+              <div className="space-y-2 max-w-2xl">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[11px] font-mono text-[var(--accent)]">
+                  <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>
+                    {frontier.focusReason} · Sem {heroConcept.sem} {heroConcept.domain}
+                  </span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] leading-snug">
+                  {heroConcept.title}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                  {heroDeepDive.ahaBridge}
+                </p>
+              </div>
+
+              <Link
+                href={`/concept/${heroConcept.id}`}
+                className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-xl tactile-cta text-xs sm:text-sm font-medium shrink-0 self-start"
+              >
+                <span>Enter Interactive Lab</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
+              </Link>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              {recommendedPath.map(({ concept: c, reason, badgeCls }) => (
-                <Link
-                  key={c.id}
-                  href={`/concept/${c.id}`}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] hover:border-[var(--accent)] p-4 transition-colors duration-150 flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded border text-[11px] font-medium ${badgeCls}`}
-                    >
-                      {reason}
-                    </span>
-                    <div className="font-display text-lg font-medium text-[var(--text-primary)] leading-snug">
-                      {c.title}
-                    </div>
-                    <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
-                      {c.summary}
-                    </p>
-                  </div>
-                  <div className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]">
-                    <KaTeXFormula latex={c.mlLatex} displayMode={false} />
-                  </div>
-                </Link>
-              ))}
+
+            {/* Side-by-Side Pure Math ↔ Inside ML Equation Bridge */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="px-4 py-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] space-y-1 overflow-x-auto">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--terra)]">
+                  Pure Math Foundation
+                </div>
+                <KaTeXFormula latex={heroConcept.mathLatex} displayMode={false} />
+              </div>
+              <div className="px-4 py-3 rounded-xl bg-[var(--accent-soft)]/45 border border-[var(--accent-border)] space-y-1 overflow-x-auto">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
+                  Inside Machine Learning
+                </div>
+                <KaTeXFormula latex={heroConcept.mlLatex} displayMode={false} />
+              </div>
             </div>
           </div>
 
-          {/* Complete Sem 1–7 Editorial Grid */}
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-2xl font-medium text-[var(--text-primary)]">
-                Complete Sem 1–7 Curriculum ({CONCEPTS.length} Concepts)
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="hidden md:flex items-center gap-1" role="group" aria-label="Filter by Math Pillar">
-                  {DOMAIN_OPTIONS.map((dom) => {
-                    const active = domainFilter === dom;
-                    return (
-                      <button
-                        key={dom}
-                        type="button"
-                        onClick={() => setDomainFilter(dom)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
-                          active
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
-                            : 'bg-[var(--surface)] border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {dom === 'ALL' ? 'All Pillars' : dom}
-                      </button>
-                    );
-                  })}
+          {/* Goal Curator + Adaptive 3-Minute Check Side-by-Side */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <div className="lg:col-span-7">
+              <CurationBuilderPanel />
+            </div>
+            <div className="lg:col-span-5">
+              <DailyCheckCard />
+            </div>
+          </div>
+
+          {/* SCROLLABLE CURRICULUM TABS & HORIZONTAL CARD DECK (Never dumps 28 cards at once) */}
+          <div className="rounded-2xl glass-panel p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Scrollable Semester / Adaptive Tabs */}
+              <div
+                role="tablist"
+                aria-label="Curriculum stages"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+              >
+                {scrollTabs.map((tab) => {
+                  const active = !searchQuery.trim() && activeScrollTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={active}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setActiveScrollTab(tab.id);
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-all duration-150 shrink-0 flex items-center gap-1.5 ${
+                        active
+                          ? 'bg-[var(--accent)] text-[var(--accent-ink)] shadow-xs'
+                          : 'glass-pill text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.sub && (
+                        <span
+                          className={`text-[10px] font-mono ${
+                            active ? 'opacity-85' : 'text-[var(--text-faint)]'
+                          }`}
+                        >
+                          · {tab.sub}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Compact Inline Filter */}
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="relative">
+                  <Search
+                    className="w-3.5 h-3.5 text-[var(--text-faint)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Find or type any topic…"
+                    aria-label="Find concept or enter outside-syllabus topic"
+                    className="h-9 w-48 sm:w-56 pl-8 pr-3 rounded-xl glass-pill text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
+                  />
                 </div>
-                <select
-                  aria-label="Filter by Math Pillar"
-                  value={domainFilter}
-                  onChange={(e) => setDomainFilter(e.target.value)}
-                  className="md:hidden h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-primary)]"
-                >
-                  {DOMAIN_OPTIONS.map((dom) => (
-                    <option key={dom} value={dom}>
-                      {dom === 'ALL' ? 'All 5 Math Pillars' : dom}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {CONCEPTS.filter((c) => domainFilter === 'ALL' || c.domain === domainFilter)
-                .sort((a, b) => a.sem - b.sem)
-                .map((c) => {
-                  const st = progress[c.id];
+            {/* Secondary Scrollable Math Pillar Filter Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+              {(['ALL', ...DOMAIN_ORDER] as const).map((dom) => {
+                const active = pillarFilter === dom;
+                return (
+                  <button
+                    key={dom}
+                    type="button"
+                    onClick={() => setPillarFilter(dom)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium whitespace-nowrap transition-colors shrink-0 ${
+                      active
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                    }`}
+                  >
+                    {dom === 'ALL' ? 'All Pillars' : dom}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Horizontal Scrollable Concept Deck */}
+            {activeTabConcepts.length > 0 ? (
+              <div className="flex items-stretch gap-3.5 overflow-x-auto scroll-strip pb-2 pt-1">
+                {activeTabConcepts.map((c) => {
+                  const deep = getDeepDiveForConcept(c);
                   return (
                     <Link
                       key={c.id}
                       href={`/concept/${c.id}`}
-                      className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] hover:border-[var(--accent)] p-4 transition-colors duration-150 flex flex-col justify-between gap-4"
+                      className="group w-[290px] sm:w-[320px] shrink-0 rounded-2xl glass-panel-interactive p-4 flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-[var(--text-secondary)]">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--text-secondary)]">
                           <span>
                             Sem {c.sem} · {c.domain}
                           </span>
-                          {st && (
-                            <span
-                              className={`px-1.5 py-0.5 rounded border font-medium ${
-                                st === 'solid'
-                                  ? 'bg-[var(--sage-soft)] text-[var(--sage)] border-[var(--sage-border)]'
-                                  : st === 'getting_clear'
-                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
-                                    : 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]'
-                              }`}
-                            >
-                              {st === 'solid' ? 'Solid' : st === 'getting_clear' ? 'Clear' : 'Refresh'}
-                            </span>
-                          )}
+                          <ArrowRight
+                            className="w-3.5 h-3.5 text-[var(--text-faint)] group-hover:text-[var(--accent)] group-hover:translate-x-0.5 transition-all"
+                            strokeWidth={1.75}
+                          />
                         </div>
-                        <div className="font-display text-lg font-medium text-[var(--text-primary)] leading-snug">
+
+                        <div className="font-display text-base font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors leading-snug">
                           {c.title}
                         </div>
-                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-2">
-                          {c.summary}
+
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed line-clamp-3">
+                          {deep.ahaBridge}
                         </p>
                       </div>
-                      <div className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]">
+
+                      <div className="px-3 py-2 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] overflow-x-auto">
                         <KaTeXFormula latex={c.mlLatex} displayMode={false} />
                       </div>
                     </Link>
                   );
                 })}
-            </div>
+              </div>
+            ) : searchQuery.trim().length > 0 ? (
+              <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div>
+                  <strong className="font-semibold text-[var(--text-primary)]">
+                    &ldquo;{searchQuery.trim()}&rdquo; — generate a live Math → ML workspace
+                  </strong>
+                  {typoHits.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      <span className="text-[var(--text-secondary)]">Closest syllabus match:</span>
+                      {typoHits.map((t) => (
+                        <Link
+                          key={t.id}
+                          href={`/concept/${t.id}`}
+                          className="px-2 py-0.5 rounded-md glass-pill text-[var(--accent)] font-medium"
+                        >
+                          {t.title}
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => openOutsideTopicRequest(searchQuery.trim())}
+                    className="h-9 px-3 rounded-xl glass-pill text-[var(--text-primary)] font-medium"
+                  >
+                    Bridge Card
+                  </button>
+                  <Link
+                    href={`/topic/${slugifyTopic(searchQuery.trim()) || 'topic'}`}
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl tactile-cta font-medium"
+                  >
+                    <span>Open Dynamic Lab</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)] py-4">
+                No concepts in this stage match the selected pillar filter.
+              </p>
+            )}
           </div>
-        </div>
+        </>
       )}
 
-      {/* VIEW 2: FULL INTERACTIVE REACT FLOW GRAPH */}
+      {/* VIEW 2: FULL INTERACTIVE DEPENDENCY GRAPH */}
       {viewMode === 'full_map' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-9 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
+          <div className="lg:col-span-9 rounded-2xl glass-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <div
-                  className="inline-flex rounded-lg bg-[var(--surface)] p-1 border border-[var(--border-hairline)] font-medium"
+                  className="inline-flex rounded-xl glass-pill p-1 font-medium"
                   role="group"
                   aria-label="Graph layout grouping"
                 >
                   <button
                     type="button"
                     onClick={() => setMapLayout('semester')}
-                    className={`px-3 py-1 rounded-[6px] transition-colors duration-150 ${
+                    className={`px-3 py-1 rounded-lg transition-colors duration-150 ${
                       mapLayout === 'semester'
                         ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -650,7 +593,7 @@ export function ConceptMapView() {
                   <button
                     type="button"
                     onClick={() => setMapLayout('pillar')}
-                    className={`px-3 py-1 rounded-[6px] transition-colors duration-150 ${
+                    className={`px-3 py-1 rounded-lg transition-colors duration-150 ${
                       mapLayout === 'pillar'
                         ? 'bg-[var(--accent)] text-[var(--accent-ink)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -673,21 +616,21 @@ export function ConceptMapView() {
 
               <div className="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--terra)]" />
-                  Upstream math roots
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--terra)]" />
+                  Math roots
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--accent)]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--accent)]" />
                   Selected
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-[3px] bg-[var(--sage)]" />
-                  Downstream ML uses
+                  <span className="w-2.5 h-2.5 rounded-full bg-[var(--sage)]" />
+                  Downstream ML
                 </span>
               </div>
             </div>
 
-            <div className="h-[560px] w-full bg-[var(--canvas)]">
+            <div className="h-[560px] w-full bg-[var(--canvas)]/60">
               <ReactFlow
                 nodes={rfNodes}
                 edges={rfEdges}
@@ -714,131 +657,68 @@ export function ConceptMapView() {
             </div>
           </div>
 
-          {/* Selected Node Inspector */}
-          <aside className="lg:col-span-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-4 flex flex-col justify-between gap-4">
+          <aside className="lg:col-span-3 rounded-2xl glass-panel p-5 flex flex-col justify-between gap-4">
             <div className="space-y-4">
               <div className="space-y-1">
-                <div className="font-mono text-xs text-[var(--text-secondary)]">
+                <div className="font-mono text-xs text-[var(--accent)]">
                   {selectedConcept.track}
                 </div>
-                <h2 className="text-xl font-medium text-[var(--text-primary)] leading-snug">
+                <h2 className="text-lg font-semibold text-[var(--text-primary)] leading-snug">
                   {selectedConcept.title}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed pt-1">
-                  {selectedConcept.summary}
+                  {getDeepDiveForConcept(selectedConcept).ahaBridge}
                 </p>
               </div>
 
-              <div className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+              <div className="p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] overflow-x-auto">
                 <KaTeXFormula latex={selectedConcept.mlLatex} displayMode={false} />
               </div>
 
-              <div className="space-y-2 text-xs">
-                <div className="font-medium text-[var(--terra)]">
-                  Direct math roots ({selectedConcept.prereqs.length})
-                </div>
-                {selectedConcept.prereqs.length === 0 ? (
-                  <div className="text-[var(--text-secondary)]">Foundational root topic</div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
+              {selectedConcept.prereqs.length > 0 && (
+                <div className="space-y-1.5 text-xs">
+                  <div className="font-medium text-[var(--terra)]">Math roots</div>
+                  <div className="flex flex-wrap gap-1.5">
                     {selectedConcept.prereqs.map((pid) => (
                       <button
                         key={pid}
                         type="button"
                         onClick={() => setSelectedId(pid)}
-                        className="px-2 py-1 rounded bg-[var(--terra-soft)] border border-[var(--terra-border)] text-[11px] font-medium text-[var(--terra)] transition-colors duration-150"
+                        className="px-2.5 py-1 rounded-lg bg-[var(--terra-soft)] border border-[var(--terra-border)] text-[11px] font-medium text-[var(--terra)]"
                       >
                         {CONCEPT_MAP[pid]?.title ?? pid}
                       </button>
                     ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
-              <div className="space-y-2 text-xs">
-                <div className="font-medium text-[var(--sage)]">
-                  Downstream ML uses ({(POWERS_MAP[selectedConcept.id] ?? []).length})
+              {(POWERS_MAP[selectedConcept.id] ?? []).length > 0 && (
+                <div className="space-y-1.5 text-xs">
+                  <div className="font-medium text-[var(--sage)]">Powers in ML</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(POWERS_MAP[selectedConcept.id] ?? []).map((cid) => (
+                      <button
+                        key={cid}
+                        type="button"
+                        onClick={() => setSelectedId(cid)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[11px] font-medium text-[var(--sage)]"
+                      >
+                        {CONCEPT_MAP[cid]?.title ?? cid}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {(POWERS_MAP[selectedConcept.id] ?? []).map((cid) => (
-                    <button
-                      key={cid}
-                      type="button"
-                      onClick={() => setSelectedId(cid)}
-                      className="px-2 py-1 rounded bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[11px] font-medium text-[var(--sage)] transition-colors duration-150"
-                    >
-                      {CONCEPT_MAP[cid]?.title ?? cid}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
 
             <Link
               href={`/concept/${selectedConcept.id}`}
-              className="w-full h-11 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium flex items-center justify-center transition-colors duration-150"
+              className="w-full h-10 rounded-xl tactile-cta text-xs font-medium flex items-center justify-center"
             >
-              Open concept studio →
+              Enter Interactive Lab →
             </Link>
           </aside>
-        </div>
-      )}
-
-      {/* VIEW 3: KEYBOARD-ACCESSIBLE SEM 1–7 OUTLINE */}
-      {viewMode === 'outline' && (
-        <div className="space-y-4">
-          {SEM_STAGE_META.map((stage) => {
-            const semConcepts = CONCEPTS.filter((c) => c.sem === stage.sem);
-            return (
-              <div
-                key={stage.sem}
-                className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-4 space-y-3"
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-xl font-medium text-[var(--text-primary)]">
-                    {stage.label} — {stage.sub}
-                  </h2>
-                  <span className="font-mono text-xs text-[var(--text-secondary)]">
-                    {semConcepts.length} concepts
-                  </span>
-                </div>
-                <div className="divide-y divide-[var(--border-hairline)]">
-                  {semConcepts.map((c) => (
-                    <div
-                      key={c.id}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <Link
-                          href={`/concept/${c.id}`}
-                          className="font-medium text-[var(--text-primary)] hover:text-[var(--accent)] hover:underline"
-                        >
-                          {c.title}
-                        </Link>
-                        <span className="mx-2 text-[var(--border-strong)]">·</span>
-                        <span className="text-[var(--text-secondary)]">{c.domain}</span>
-                        {c.prereqs.length > 0 && (
-                          <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-                            Requires:{' '}
-                            {c.prereqs
-                              .map((pid) => CONCEPT_MAP[pid]?.title)
-                              .filter(Boolean)
-                              .join(', ')}
-                          </div>
-                        )}
-                      </div>
-                      <Link
-                        href={`/concept/${c.id}`}
-                        className="font-medium text-[var(--accent)] hover:underline shrink-0"
-                      >
-                        Study →
-                      </Link>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
         </div>
       )}
     </section>

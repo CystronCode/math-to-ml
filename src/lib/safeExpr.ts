@@ -1,5 +1,5 @@
 /**
- * Zero-dependency, safe recursive-descent math expression evaluator.
+ * Zero-dependency, safe recursive-descent math & predicate expression evaluator.
  * Strictly NEVER uses eval() or new Function().
  */
 
@@ -25,14 +25,16 @@ type Token =
   | { type: 'num'; value: number }
   | { type: 'ident'; value: string }
   | { type: 'op'; value: string }
+  | { type: 'cmp'; value: '<' | '>' | '<=' | '>=' | '==' | '!=' }
+  | { type: 'logic'; value: '&&' | '||' }
   | { type: 'paren'; value: '(' | ')' };
 
 function tokenize(expr: string): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   const s = expr.trim();
-  if (s.length > 200) {
-    throw new Error('Expression exceeds maximum safe length (200 chars).');
+  if (s.length > 260) {
+    throw new Error('Expression exceeds maximum safe length (260 chars).');
   }
 
   while (i < s.length) {
@@ -59,6 +61,22 @@ function tokenize(expr: string): Token[] {
       tokens.push({ type: 'ident', value: id.toLowerCase() });
       continue;
     }
+    const two = s.slice(i, i + 2);
+    if (two === '<=' || two === '>=' || two === '==' || two === '!=') {
+      tokens.push({ type: 'cmp', value: two });
+      i += 2;
+      continue;
+    }
+    if (two === '&&' || two === '||') {
+      tokens.push({ type: 'logic', value: two });
+      i += 2;
+      continue;
+    }
+    if (ch === '<' || ch === '>') {
+      tokens.push({ type: 'cmp', value: ch });
+      i++;
+      continue;
+    }
     if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '^') {
       tokens.push({ type: 'op', value: ch });
       i++;
@@ -76,11 +94,66 @@ function tokenize(expr: string): Token[] {
 }
 
 export function evaluateSafeExpr(expr: string, vars: Record<string, number>): number {
+  const normalizedVars: Record<string, number> = {};
+  for (const [k, v] of Object.entries(vars)) {
+    normalizedVars[k.toLowerCase()] = v;
+  }
+
   const tokens = tokenize(expr);
   let pos = 0;
 
   const peek = () => tokens[pos];
   const consume = () => tokens[pos++];
+
+  function parseLogicalOr(): number {
+    let left = parseLogicalAnd();
+    while (peek()?.type === 'logic' && (peek() as { type: 'logic'; value: string }).value === '||') {
+      consume();
+      const right = parseLogicalAnd();
+      left = left !== 0 || right !== 0 ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseLogicalAnd(): number {
+    let left = parseComparison();
+    while (peek()?.type === 'logic' && (peek() as { type: 'logic'; value: string }).value === '&&') {
+      consume();
+      const right = parseComparison();
+      left = left !== 0 && right !== 0 ? 1 : 0;
+    }
+    return left;
+  }
+
+  function parseComparison(): number {
+    let left = parseExpression();
+    if (peek()?.type === 'cmp') {
+      const cmp = (consume() as { type: 'cmp'; value: string }).value;
+      const right = parseExpression();
+      if (!Number.isFinite(left) || !Number.isFinite(right)) return 0;
+      switch (cmp) {
+        case '<':
+          left = left < right ? 1 : 0;
+          break;
+        case '>':
+          left = left > right ? 1 : 0;
+          break;
+        case '<=':
+          left = left <= right ? 1 : 0;
+          break;
+        case '>=':
+          left = left >= right ? 1 : 0;
+          break;
+        case '==':
+          left = Math.abs(left - right) < 1e-6 ? 1 : 0;
+          break;
+        case '!=':
+          left = Math.abs(left - right) >= 1e-6 ? 1 : 0;
+          break;
+      }
+    }
+    return left;
+  }
 
   function parseExpression(): number {
     let left = parseTerm();
@@ -135,7 +208,7 @@ export function evaluateSafeExpr(expr: string, vars: Record<string, number>): nu
 
     if (tok.type === 'paren' && tok.value === '(') {
       consume();
-      const val = parseExpression();
+      const val = parseLogicalOr();
       const close = consume();
       if (!close || close.type !== 'paren' || close.value !== ')') {
         throw new Error('Missing closing parenthesis');
@@ -150,14 +223,14 @@ export function evaluateSafeExpr(expr: string, vars: Record<string, number>): nu
         const fn = SAFE_FUNCS[name];
         if (!fn) throw new Error(`Function not allowed: ${name}`);
         consume();
-        const arg = parseExpression();
+        const arg = parseLogicalOr();
         const close = consume();
         if (!close || close.type !== 'paren' || close.value !== ')') {
           throw new Error(`Missing closing parenthesis for ${name}()`);
         }
         return fn(arg);
       }
-      if (Object.prototype.hasOwnProperty.call(vars, name)) return vars[name];
+      if (Object.prototype.hasOwnProperty.call(normalizedVars, name)) return normalizedVars[name];
       if (Object.prototype.hasOwnProperty.call(SAFE_CONSTS, name)) return SAFE_CONSTS[name];
       throw new Error(`Unknown variable: ${name}`);
     }
@@ -165,7 +238,7 @@ export function evaluateSafeExpr(expr: string, vars: Record<string, number>): nu
     throw new Error('Unexpected token in expression');
   }
 
-  const result = parseExpression();
+  const result = parseLogicalOr();
   if (pos < tokens.length) {
     throw new Error('Unexpected trailing tokens in expression');
   }

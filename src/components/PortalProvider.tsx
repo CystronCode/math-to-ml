@@ -13,17 +13,21 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import {
   addLocalMistake,
   addLocalWeakPrerequisite,
+  cacheLocalGeneratedConcept,
   DEFAULT_LEARNER_MEMORY,
   DEFAULT_WORKSPACE_STATE,
   deleteLocalBridgeCard,
   getStoredTheme,
   getWorkspaceSnapshot,
+  markLocalMissionCompleted,
+  recordLocalDominoAttempt,
   removeLocalWeakPrerequisite,
   resetLocalData,
   resetLocalLearnerMemory,
   resolveLocalMistake,
   saveLocalBridgeCard,
   saveLocalCaliberAttempt,
+  saveLocalCuratedTrack,
   saveLocalLearnerMemory,
   saveLocalNote,
   saveLocalPreferences,
@@ -36,9 +40,12 @@ import type {
   AuthSessionUser,
   BridgeCard,
   CaliberAttempt,
+  Concept,
   ConceptNote,
+  CuratedTrack,
   LearnerMemoryProfile,
   LearnerPersona,
+  MasteryBelief,
   MasteryStatus,
   MistakeRecord,
   PortalStatus,
@@ -74,6 +81,19 @@ interface PortalContextValue {
   notes: Record<string, ConceptNote>;
   learnerMemory: LearnerMemoryProfile;
   bridgeCards: BridgeCard[];
+  masteryBeliefs: Record<string, MasteryBelief>;
+  curatedTrack: CuratedTrack | null;
+  generatedConcepts: Record<string, Concept>;
+  completedMissions: Record<string, boolean>;
+  setCuratedTrack: (track: CuratedTrack | null) => Promise<void>;
+  recordAttemptDomino: (
+    conceptId: string,
+    prereqIds: string[],
+    correct: boolean,
+    depthWeight?: number
+  ) => void;
+  cacheGeneratedConcept: (concept: Concept) => void;
+  markMissionCompleted: (missionKey: string, conceptId: string, prereqIds: string[]) => void;
   preferencesOpen: boolean;
   setPreferencesOpen: (open: boolean) => void;
   cmdkOpen: boolean;
@@ -183,6 +203,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const [dbCaliberAttempts, setDbCaliberAttempts] = useState<Record<string, CaliberAttempt>>({});
   const [dbLearnerMemory, setDbLearnerMemory] =
     useState<LearnerMemoryProfile>(DEFAULT_LEARNER_MEMORY);
+  const [dbCuratedTrack, setDbCuratedTrack] = useState<CuratedTrack | null>(null);
 
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [cmdkOpen, setCmdkOpen] = useState(false);
@@ -254,7 +275,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       supabase
         .from('profiles')
         .select(
-          'display_name, semester, explanation_mode, persona, symbol_comfort, last_concept_id, setup_done, learner_memory'
+          'display_name, semester, explanation_mode, persona, symbol_comfort, last_concept_id, setup_done, learner_memory, curated_track'
         )
         .eq('id', userId)
         .maybeSingle(),
@@ -306,12 +327,22 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           : [],
         strengths: Array.isArray(rawMem?.strengths) ? rawMem.strengths.slice(0, 8) : [],
       });
+      const rawTrack = (profRes.data as Record<string, unknown>).curated_track as
+        | CuratedTrack
+        | null
+        | undefined;
+      if (rawTrack && Array.isArray(rawTrack.steps)) {
+        setDbCuratedTrack(rawTrack);
+      } else {
+        setDbCuratedTrack(null);
+      }
     } else {
       setDbPreferences({
         ...DEFAULT_WORKSPACE_STATE.preferences,
         setupDone: false,
       });
       setDbLearnerMemory(DEFAULT_LEARNER_MEMORY);
+      setDbCuratedTrack(null);
     }
 
     const nextProgress: Record<string, MasteryStatus> = {};
@@ -458,6 +489,49 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
   const notes = user ? dbNotes : local.notes;
   const learnerMemory = user ? dbLearnerMemory : local.learnerMemory;
   const bridgeCards = local.bridgeCards;
+  const masteryBeliefs = local.masteryBeliefs;
+  const curatedTrack = user ? (dbCuratedTrack ?? local.curatedTrack) : local.curatedTrack;
+  const generatedConcepts = local.generatedConcepts;
+  const completedMissions = local.completedMissions;
+
+  const setCuratedTrack = useCallback(
+    async (track: CuratedTrack | null) => {
+      saveLocalCuratedTrack(track);
+      if (user) {
+        setDbCuratedTrack(track);
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          await supabase
+            .from('profiles')
+            .update({ curated_track: track, updated_at: new Date().toISOString() })
+            .eq('id', user.id);
+        }
+      }
+    },
+    [user]
+  );
+
+  const recordAttemptDomino = useCallback(
+    (conceptId: string, prereqIds: string[], correct: boolean, depthWeight = 1.0) => {
+      recordLocalDominoAttempt(conceptId, prereqIds, correct, depthWeight);
+    },
+    []
+  );
+
+  const cacheGeneratedConcept = useCallback((concept: Concept) => {
+    cacheLocalGeneratedConcept(concept);
+  }, []);
+
+  const markMissionCompleted = useCallback(
+    (missionKey: string, conceptId: string, prereqIds: string[]) => {
+      const already = local.completedMissions[missionKey];
+      markLocalMissionCompleted(missionKey, conceptId, prereqIds);
+      if (!already) {
+        showToast('Hands-on Lab Mission verified · Mastery updated');
+      }
+    },
+    [local.completedMissions, showToast]
+  );
 
   const updatePreferences = useCallback(
     async (partial: Partial<UserPreferences>) => {
@@ -860,6 +934,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       notes,
       learnerMemory,
       bridgeCards,
+      masteryBeliefs,
+      curatedTrack,
+      generatedConcepts,
+      completedMissions,
+      setCuratedTrack,
+      recordAttemptDomino,
+      cacheGeneratedConcept,
+      markMissionCompleted,
       preferencesOpen,
       setPreferencesOpen,
       cmdkOpen,
@@ -905,6 +987,14 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       notes,
       learnerMemory,
       bridgeCards,
+      masteryBeliefs,
+      curatedTrack,
+      generatedConcepts,
+      completedMissions,
+      setCuratedTrack,
+      recordAttemptDomino,
+      cacheGeneratedConcept,
+      markMissionCompleted,
       preferencesOpen,
       cmdkOpen,
       activeBridgeCard,

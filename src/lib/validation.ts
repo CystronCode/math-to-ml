@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dynamicSimSpecSchema, simLabMissionSchema } from '@/lib/simSchemas';
 
 export const explanationModeSchema = z.enum(['intuition', 'balanced', 'exam']);
 export const learnerPersonaSchema = z.enum([
@@ -101,6 +102,7 @@ export const userLearningContextSchema = z.object({
   weakRoots: z.array(z.string().max(64)).max(12).optional(),
   recentMistakes: z.array(z.string().max(180)).max(6).optional(),
   lastConceptId: z.string().max(64).nullable().optional(),
+  activeTrackGoal: z.string().max(160).nullable().optional(),
 });
 
 export const explainRequestSchema = z.object({
@@ -114,6 +116,64 @@ export const explainRequestSchema = z.object({
   userContext: userLearningContextSchema.optional(),
   simParams: z.record(z.string().max(32), z.number().finite()).optional(),
   weakRoots: z.array(z.string().max(64)).max(12).optional(),
+});
+
+export const curateRequestSchema = z.object({
+  goalText: z.string().trim().min(2, 'Describe your study goal.').max(200),
+  persona: learnerPersonaSchema.default('intuition_first'),
+  year: academicYearSchema.default(3),
+  masteryProbabilities: z.record(z.string().max(64), z.number().min(0).max(1)).optional(),
+  solidConceptIds: z.array(z.string().max(64)).max(28).optional(),
+  weakRootIds: z.array(z.string().max(64)).max(12).optional(),
+});
+
+export const generatedConceptPayloadSchema = z.object({
+  title: z.string().trim().min(2).max(120),
+  sem: z.number().int().min(1).max(7).default(4),
+  domain: z
+    .enum([
+      'Linear Algebra',
+      'Multivariable Calculus',
+      'Probability & Info Theory',
+      'Optimization',
+      'ML & Deep Learning',
+    ])
+    .default('ML & Deep Learning'),
+  summary: z.string().trim().min(8).max(520),
+  dailyLifeExample: z.string().trim().min(8).max(400),
+  whereUsed: z.string().trim().min(8).max(420),
+  whyUsed: z.string().trim().min(8).max(420),
+  prereqs: z.array(z.string().trim().max(64)).max(4).default(['matrices', 'grad-descent']),
+  mathLatex: z.string().trim().min(2).max(240),
+  mlLatex: z.string().trim().min(2).max(240),
+  intuition: z.string().trim().min(10).max(900),
+  balanced: z.string().trim().min(10).max(900),
+  exam: z.string().trim().min(10).max(900),
+  coreConcepts: z
+    .array(
+      z.object({
+        title: z.string().trim().min(2).max(80),
+        desc: z.string().trim().min(4).max(260),
+      })
+    )
+    .min(2)
+    .max(4)
+    .optional(),
+  code: z.string().trim().min(10).max(2400),
+  codeNotes: z.string().trim().min(4).max(420),
+  dynamicSim: dynamicSimSpecSchema.optional(),
+  labMission: simLabMissionSchema.optional(),
+  quiz: z
+    .array(
+      z.object({
+        q: z.string().trim().min(5).max(300),
+        opts: z.array(z.string().trim().min(1).max(220)).length(4),
+        ans: z.number().int().min(0).max(3),
+        explain: z.string().trim().min(4).max(360),
+      })
+    )
+    .max(3)
+    .optional(),
 });
 
 export const tutorProposedActionSchema = z.discriminatedUnion('type', [
@@ -152,6 +212,23 @@ export const tutorProposedActionSchema = z.discriminatedUnion('type', [
     reason: z.string().min(1).max(160),
     topic: z.string().min(2).max(120),
   }),
+  z.object({
+    id: z.string().min(1).max(48),
+    type: z.literal('curate_study_track'),
+    label: z.string().min(1).max(80),
+    reason: z.string().min(1).max(160),
+    goalTitle: z.string().min(2).max(120),
+    conceptIds: z.array(z.string().min(1).max(64)).min(1).max(7),
+    customTopics: z.array(z.string().min(2).max(80)).max(2).optional(),
+  }),
+  z.object({
+    id: z.string().min(1).max(48),
+    type: z.literal('open_dynamic_topic'),
+    label: z.string().min(1).max(80),
+    reason: z.string().min(1).max(160),
+    topic: z.string().min(2).max(120),
+    slug: z.string().min(2).max(64),
+  }),
 ]);
 
 export function getPasswordStrength(password: string): {
@@ -161,11 +238,15 @@ export function getPasswordStrength(password: string): {
   let score = 0;
   if (password.length >= 6) score++;
   if (password.length >= 10) score++;
-  if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
-  const labels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'] as const;
-  return {
-    score: score as 0 | 1 | 2 | 3 | 4,
-    label: labels[score] ?? 'Too short',
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score++;
+  if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) score++;
+  const clamped = Math.min(4, score) as 0 | 1 | 2 | 3 | 4;
+  const labels: Record<0 | 1 | 2 | 3 | 4, string> = {
+    0: 'Too short',
+    1: 'Weak',
+    2: 'Fair',
+    3: 'Good',
+    4: 'Strong',
   };
+  return { score: clamped, label: labels[clamped] };
 }

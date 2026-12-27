@@ -317,3 +317,28 @@ create policy "Users manage own quiz attempts"
   on public.quiz_attempts for all
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- 11. Server-Synced Agentic Tutor Conversations
+create table if not exists public.tutor_messages (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  thread_key text not null check (char_length(thread_key) between 1 and 80),
+  role text not null check (role in ('user', 'assistant')),
+  content text not null check (char_length(content) <= 8000),
+  tool_trace jsonb not null default '[]'::jsonb,
+  actions jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.tutor_messages enable row level security;
+
+drop policy if exists "Users manage own tutor messages" on public.tutor_messages;
+create policy "Users manage own tutor messages"
+  on public.tutor_messages for all
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- 12. Active Curated & Customized Study Track on Profiles
+alter table public.profiles
+  add column if not exists curated_track jsonb default null
+  check (curated_track is null or octet_length(curated_track::text) <= 16384);

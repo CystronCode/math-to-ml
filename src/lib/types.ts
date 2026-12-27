@@ -1,3 +1,5 @@
+import type { DynamicSimSpec } from '@/lib/simSchemas';
+
 export type ExplanationMode = 'intuition' | 'balanced' | 'exam';
 
 export type LearnerPersona =
@@ -23,6 +25,14 @@ export type MathDomain =
 
 export type MasteryStatus = 'refresh' | 'getting_clear' | 'solid';
 
+export type StepFocus =
+  | 'intuition_analogy'
+  | 'lab_mission'
+  | 'code_xray'
+  | 'derivation_check';
+
+export type AIProviderKind = 'groq' | 'gemini_studio' | 'vertex_express' | 'none';
+
 export type VizType =
   | 'gd'
   | 'dot'
@@ -36,6 +46,41 @@ export type VizType =
   | 'shapley'
   | 'rl_bellman'
   | 'drift_fairness';
+
+export interface SimLabMission {
+  id: string;
+  prompt: string;
+  hint: string;
+  successPredicate: string;
+  successSummary: string;
+}
+
+export interface MasteryBelief {
+  conceptId: string;
+  alpha: number;
+  beta: number;
+  updatedAt: string;
+}
+
+export interface CuratedStep {
+  id: string;
+  conceptId: string;
+  title: string;
+  sem?: number;
+  domain?: string;
+  isDynamic?: boolean;
+  focus: StepFocus;
+  reason: string;
+  completed: boolean;
+}
+
+export interface CuratedTrack {
+  id: string;
+  goalTitle: string;
+  steps: CuratedStep[];
+  skippedMasteredIds: string[];
+  updatedAt: string;
+}
 
 export interface CoreConcept {
   title: string;
@@ -72,6 +117,31 @@ export interface QuizQuestion {
   rootId: string;
   explain: string;
   probableAssumption?: string;
+  depth?: 'intuition' | 'derivation' | 'code_debug';
+}
+
+export interface RepresentationGuide {
+  /** Plain-English explanation of what the 2D/3D canvas physically represents */
+  whatItShows: string;
+  /** 3 concrete visual cues telling the student how to read and experiment with the plot */
+  howToRead: [string, string, string];
+  /** The exact intuition click when dragging sliders */
+  mlConnection: string;
+}
+
+export interface ConceptDeepDive {
+  /** One visceral sentence linking the pure math equation to the exact ML mechanism */
+  ahaBridge: string;
+  /** Rich multi-step walkthrough turning raw notation into deep understanding */
+  stepByStep: [
+    { step: string; detail: string },
+    { step: string; detail: string },
+    { step: string; detail: string },
+  ];
+  /** The #1 misconception students hit and why the math prevents/explains it */
+  pitfall: string;
+  /** Explains what the visual simulation represents and how to understand it properly */
+  representation: RepresentationGuide;
 }
 
 export interface PracticeDrill {
@@ -90,12 +160,19 @@ export interface Concept {
   category: 'Core Math' | 'AI & ML';
   title: string;
   summary: string;
+  /** Everyday analogy connecting raw math to lived experience */
+  dailyLifeExample?: string;
   /** Explicitly states where ML pipelines rely on this math */
   whereUsed?: string;
   /** Explicitly states why the math is needed and what breaks without it */
   whyUsed?: string;
   prereqs: string[];
   vizType: VizType;
+  /** Optional JSON-driven parameterized simulation overriding vizType */
+  dynamicSim?: DynamicSimSpec;
+  /** Optional hands-on slider verification mission */
+  labMission?: SimLabMission;
+  isDynamic?: boolean;
   supports3D?: boolean;
   requiresNumPyXRay?: boolean;
   libraryShortcut?: LibraryShortcut;
@@ -107,6 +184,7 @@ export interface Concept {
   code: string;
   codeNotes: string;
   practice?: PracticeDrill;
+  deepDive?: ConceptDeepDive;
   resources: ConceptResource[];
   quiz?: QuizQuestion[];
 }
@@ -203,6 +281,23 @@ export type TutorProposedAction =
       label: string;
       reason: string;
       topic: string;
+    }
+  | {
+      id: string;
+      type: 'curate_study_track';
+      label: string;
+      reason: string;
+      goalTitle: string;
+      conceptIds: string[];
+      customTopics?: string[];
+    }
+  | {
+      id: string;
+      type: 'open_dynamic_topic';
+      label: string;
+      reason: string;
+      topic: string;
+      slug: string;
     };
 
 export interface UserLearningContext {
@@ -214,6 +309,7 @@ export interface UserLearningContext {
   weakRoots?: string[];
   recentMistakes?: string[];
   lastConceptId?: string | null;
+  activeTrackGoal?: string | null;
 }
 
 export interface TutorMessage {
@@ -222,6 +318,8 @@ export interface TutorMessage {
   content: string;
   actions?: TutorProposedAction[];
   appliedActionIds?: string[];
+  toolTrace?: string[];
+  diagnostic?: string | null;
   fallbackUsed?: boolean;
   blockedByGuardrail?: boolean;
   createdAt: string;
@@ -242,6 +340,8 @@ export interface UserPreferences {
 export interface PortalStatus {
   supabaseConfigured: boolean;
   aiConfigured: boolean;
+  aiProvider?: AIProviderKind;
+  aiDiagnostic?: string | null;
   googleOAuthEnabled: boolean;
   contactUrl: string | null;
   schemaVersion?: string;
