@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -53,7 +54,18 @@ export function MySemesterView() {
     showToast,
   } = usePortal();
 
-  const [activeTab, setActiveTab] = useState<ProgressTab>('mastery');
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab: ProgressTab =
+    tabParam === 'gaps' || tabParam === 'library' || tabParam === 'settings'
+      ? tabParam
+      : 'mastery';
+  const setActiveTab = (next: ProgressTab) => {
+    router.replace(next === 'mastery' ? '/my-semester' : `/my-semester?tab=${next}`, {
+      scroll: false,
+    });
+  };
   const [showAll, setShowAll] = useState(false);
   const [filter, setFilter] = useState<FilterType>('all');
   const [checklistSearch, setChecklistSearch] = useState('');
@@ -130,8 +142,12 @@ export function MySemesterView() {
   const isAdmin = user?.role === 'admin';
 
   const highestUnlockedSem = useMemo(
-    () => getHighestUnlockedSemester(CONCEPTS, progress, { isAdmin }),
-    [progress, isAdmin]
+    () =>
+      getHighestUnlockedSemester(CONCEPTS, progress, {
+        isAdmin,
+        stageYear: preferences.year,
+      }),
+    [progress, isAdmin, preferences.year]
   );
 
   const semesterReadiness = useMemo(
@@ -356,7 +372,10 @@ export function MySemesterView() {
             ) : (
               filtered.map((c) => {
                 const st = progress[c.id];
-                const lockState = getConceptLockState(c, CONCEPTS, progress, { isAdmin });
+                const lockState = getConceptLockState(c, CONCEPTS, progress, {
+                  isAdmin,
+                  stageYear: preferences.year,
+                });
                 return (
                   <div
                     key={c.id}

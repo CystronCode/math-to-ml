@@ -391,6 +391,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!caliberRes.error && caliberRes.data) {
+      const localCaliber = getWorkspaceSnapshot().caliberAttempts;
       const nextCaliber: Record<string, CaliberAttempt> = {};
       for (const row of caliberRes.data) {
         nextCaliber[row.concept_id] = {
@@ -405,6 +406,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
           total: Number(row.total) || 5,
           tierLabel: row.tier_label ?? '',
           completedAt: row.completed_at ?? new Date().toISOString(),
+          setupPlan: localCaliber[row.concept_id]?.setupPlan,
         };
       }
       setDbCaliberAttempts(nextCaliber);
@@ -748,8 +750,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const saveCaliberAttempt = useCallback(
     async (attempt: CaliberAttempt) => {
+      // Always persist rich local setupPlan so tailored Lab settings survive reloads
+      saveLocalCaliberAttempt(attempt);
       if (!user) {
-        saveLocalCaliberAttempt(attempt);
         return;
       }
       const prev = dbCaliberAttempts;

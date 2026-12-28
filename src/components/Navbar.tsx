@@ -4,7 +4,10 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  BookOpen,
   ChevronsUpDown,
+  Compass,
+  FlaskConical,
   GitFork,
   ListChecks,
   LogIn,
@@ -13,11 +16,13 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Route,
   Search,
   Shield,
   SlidersHorizontal,
   Sparkles,
   Sun,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import { usePortal } from '@/components/PortalProvider';
@@ -78,6 +83,11 @@ export function Navbar() {
     setTheme,
     preferences,
     weakQueue,
+    mistakes,
+    notes,
+    bridgeCards,
+    generatedConcepts,
+    curatedTrack,
     setPreferencesOpen,
     setCmdkOpen,
     signOut,
@@ -134,6 +144,12 @@ export function Navbar() {
   const stageLabel = `Stage ${preferences.year || 3}`;
   const displayName = user?.displayName || preferences.displayName || 'ML Learner';
   const displaySub = user?.email || 'Guest · Saved locally';
+  const gapCount = weakQueue.length + mistakes.length;
+  const libraryCount =
+    Object.keys(notes).length + bridgeCards.length + Object.keys(generatedConcepts).length;
+  const trackDone = curatedTrack?.steps.filter((s) => s.completed).length ?? 0;
+  const trackTotal = curatedTrack?.steps.length ?? 0;
+  const resumeConceptId = preferences.lastConceptId || 'matrices';
 
   const toggleAdvisor = () => {
     if (isStudioPage) {
@@ -189,7 +205,7 @@ export function Navbar() {
         >
           <Link
             href="/map"
-            title="Math2ML — Learning Map"
+            title="Math2ML — Curriculum"
             className="flex items-center gap-2.5 min-w-0"
           >
             {brandMark}
@@ -248,7 +264,7 @@ export function Navbar() {
             )}
           </button>
 
-          {/* Primary Navigation */}
+          {/* Primary Navigation — Real, live-badged destinations */}
           <nav aria-label="Primary Navigation" className="space-y-1">
             {!collapsed && (
               <div className="px-2.5 pb-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-faint)]">
@@ -259,7 +275,7 @@ export function Navbar() {
             <Link
               href="/map"
               aria-current={isMapActive ? 'page' : undefined}
-              title="Learning Map"
+              title="Curriculum"
               className={`w-full h-9 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-colors duration-150 ${
                 collapsed ? 'justify-center px-0' : 'px-3'
               } ${
@@ -268,41 +284,121 @@ export function Navbar() {
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] border border-transparent'
               }`}
             >
-              <GitFork className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              {!collapsed && <span className="truncate">Learning Map</span>}
+              <Compass className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {!collapsed && <span className="truncate">Curriculum</span>}
             </Link>
+
+            <Link
+              href="/map?view=graph"
+              title="Concept Graph"
+              className={`w-full h-9 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-colors duration-150 border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] ${
+                collapsed ? 'justify-center px-0' : 'px-3'
+              }`}
+            >
+              <GitFork className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {!collapsed && <span className="truncate">Concept Graph</span>}
+            </Link>
+
+            <Link
+              href={`/concept/${resumeConceptId}`}
+              aria-current={isStudioPage ? 'page' : undefined}
+              title="Resume Lab"
+              className={`w-full h-9 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                collapsed ? 'justify-center px-0' : 'px-3'
+              } ${
+                isStudioPage
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] border border-transparent'
+              }`}
+            >
+              <FlaskConical className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {!collapsed && <span className="truncate">Resume Lab</span>}
+            </Link>
+
+            <Link
+              href="/map?path=open"
+              title="Study Path"
+              className={`w-full h-9 rounded-xl flex items-center text-[13px] font-medium transition-colors duration-150 border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] ${
+                collapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Route className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                {!collapsed && <span className="truncate">Study Path</span>}
+              </span>
+              {!collapsed && trackTotal > 0 && (
+                <span className="font-mono text-[10px] text-[var(--text-faint)] shrink-0">
+                  {trackDone}/{trackTotal}
+                </span>
+              )}
+            </Link>
+
+            {!collapsed && (
+              <div className="px-2.5 pt-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-[var(--text-faint)]">
+                Progress
+              </div>
+            )}
 
             <Link
               href="/my-semester"
               aria-current={isSemesterActive ? 'page' : undefined}
               title="My Progress"
-              className={`relative w-full h-9 rounded-xl flex items-center text-[13px] font-medium transition-colors duration-150 ${
-                collapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
+              className={`w-full h-9 rounded-xl flex items-center gap-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                collapsed ? 'justify-center px-0' : 'px-3'
               } ${
                 isSemesterActive
                   ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] border border-transparent'
               }`}
             >
+              <ListChecks className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              {!collapsed && <span className="truncate">My Progress</span>}
+            </Link>
+
+            <Link
+              href="/my-semester?tab=gaps"
+              title="Weak Roots & Gaps"
+              className={`relative w-full h-9 rounded-xl flex items-center text-[13px] font-medium transition-colors duration-150 border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] ${
+                collapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
+              }`}
+            >
               <span className="flex items-center gap-2.5 min-w-0">
-                <ListChecks className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                {!collapsed && <span className="truncate">My Progress</span>}
+                <TriangleAlert className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                {!collapsed && <span className="truncate">Weak Roots</span>}
               </span>
-              {weakQueue.length > 0 &&
+              {gapCount > 0 &&
                 (collapsed ? (
                   <span
-                    aria-label={`${weakQueue.length} math roots flagged for review`}
+                    aria-label={`${gapCount} gaps flagged for review`}
                     className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[var(--amber)]"
                   />
                 ) : (
                   <span
-                    title={`${weakQueue.length} math roots flagged for review`}
-                    aria-label={`${weakQueue.length} math roots flagged for review`}
+                    title={`${gapCount} gaps flagged for review`}
+                    aria-label={`${gapCount} gaps flagged for review`}
                     className="px-1.5 py-0.5 rounded bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)] font-mono text-[10px] font-medium leading-none shrink-0"
                   >
-                    {weakQueue.length}
+                    {gapCount}
                   </span>
                 ))}
+            </Link>
+
+            <Link
+              href="/my-semester?tab=library"
+              title="Library & Notes"
+              className={`w-full h-9 rounded-xl flex items-center text-[13px] font-medium transition-colors duration-150 border border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] ${
+                collapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <BookOpen className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                {!collapsed && <span className="truncate">Library &amp; Notes</span>}
+              </span>
+              {!collapsed && libraryCount > 0 && (
+                <span className="font-mono text-[10px] text-[var(--text-faint)] shrink-0">
+                  {libraryCount}
+                </span>
+              )}
             </Link>
 
             {isAdmin && (
@@ -637,25 +733,83 @@ export function Navbar() {
                     : 'text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]'
                 }`}
               >
+                <Compass className="w-4 h-4" strokeWidth={1.75} />
+                <span>Curriculum</span>
+              </Link>
+              <Link
+                href="/map?view=graph"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              >
                 <GitFork className="w-4 h-4" strokeWidth={1.75} />
-                <span>Learning Map</span>
+                <span>Concept Graph</span>
+              </Link>
+              <Link
+                href={`/concept/${resumeConceptId}`}
+                onClick={() => setMobileNavOpen(false)}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium ${
+                  isStudioPage
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]'
+                }`}
+              >
+                <FlaskConical className="w-4 h-4" strokeWidth={1.75} />
+                <span>Resume Lab</span>
+              </Link>
+              <Link
+                href="/map?path=open"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Route className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Study Path</span>
+                </span>
+                {trackTotal > 0 && (
+                  <span className="font-mono text-xs text-[var(--text-faint)]">
+                    {trackDone}/{trackTotal}
+                  </span>
+                )}
               </Link>
               <Link
                 href="/my-semester"
                 onClick={() => setMobileNavOpen(false)}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium ${
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium ${
                   isSemesterActive
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
                     : 'text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]'
                 }`}
               >
+                <ListChecks className="w-4 h-4" strokeWidth={1.75} />
+                <span>My Progress</span>
+              </Link>
+              <Link
+                href="/my-semester?tab=gaps"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              >
                 <span className="flex items-center gap-2.5">
-                  <ListChecks className="w-4 h-4" strokeWidth={1.75} />
-                  <span>My Progress</span>
+                  <TriangleAlert className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Weak Roots</span>
                 </span>
-                {weakQueue.length > 0 && (
+                {gapCount > 0 && (
                   <span className="px-2 py-0.5 rounded bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)] font-mono text-xs font-medium">
-                    {weakQueue.length}
+                    {gapCount}
+                  </span>
+                )}
+              </Link>
+              <Link
+                href="/my-semester?tab=library"
+                onClick={() => setMobileNavOpen(false)}
+                className="flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <BookOpen className="w-4 h-4" strokeWidth={1.75} />
+                  <span>Library &amp; Notes</span>
+                </span>
+                {libraryCount > 0 && (
+                  <span className="font-mono text-xs text-[var(--text-faint)]">
+                    {libraryCount}
                   </span>
                 )}
               </Link>

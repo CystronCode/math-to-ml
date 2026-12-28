@@ -3,9 +3,9 @@ import type { Metadata } from 'next';
 import { ConceptMapView } from '@/components/ConceptMapView';
 
 export const metadata: Metadata = {
-  title: 'Sem 1–7 Learning Map & Pathway',
+  title: 'Sem 1–7 Math → ML Curriculum',
   description:
-    'Interactive Sem 1–7 Math-to-ML prerequisite map with 28 concepts, guided pathways, and outside-syllabus Bridge Cards.',
+    'Interactive Sem 1–7 Math-to-ML curriculum with 28 concepts, guided study paths, curved dependency flowcharts, and outside-syllabus Bridge Cards.',
 };
 
 export default function MapPage() {

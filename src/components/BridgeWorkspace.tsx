@@ -15,9 +15,7 @@ import {
   Compass,
   ExternalLink,
   Lock,
-  RefreshCw,
   Sparkles,
-  X,
 } from 'lucide-react';
 import {
   CONCEPT_MAP,
@@ -34,6 +32,7 @@ import { getDeepDiveForConcept } from '@/data/conceptDeepGuides';
 import { getProofStepsForViz } from '@/data/proofSteps';
 import { inferConceptUnderstanding } from '@/lib/adaptiveUnderstanding';
 import { pinConceptToTrack, removeTrackStep } from '@/lib/curationEngine';
+import { rankResourcesForPlan } from '@/lib/resourceRanker';
 import { getConceptLockState } from '@/lib/semesterLock';
 import { clampSimParams, getDefaultSimParams, getSimLabMission, SIMULATION_SPECS } from '@/lib/simulations';
 import { usePortal } from '@/components/PortalProvider';
@@ -43,6 +42,7 @@ import { DynamicSimulationRenderer } from '@/components/DynamicSimulationRendere
 import { AgenticTutorDrawer } from '@/components/AgenticTutorDrawer';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 import { MathRichText } from '@/components/MathRichText';
+import { PreLabCheckCard, type PreLabCheckResult } from '@/components/PreLabCheckCard';
 import { SemesterLockGate } from '@/components/SemesterLockGate';
 import { SpotTheBugCard } from '@/components/SpotTheBugCard';
 import { VisualProofScrubber } from '@/components/VisualProofScrubber';
@@ -50,10 +50,11 @@ import { noteSchema } from '@/lib/validation';
 import { getDailyLifeExample } from '@/lib/masteryModel';
 import type {
   Concept,
+  ConceptResource,
   ExplanationMode,
+  LabSetupPlan,
   ProofStep,
   QuizQuestion,
-  SelfLevel,
   StepFocus,
 } from '@/lib/types';
 
@@ -69,18 +70,6 @@ const ThreeMathVisualizer = dynamic(
     ),
   }
 );
-
-function getReadinessProfile(level: SelfLevel, score: number) {
-  if (level === 'beginner') {
-    return score <= 2
-      ? { label: 'Foundations Focus', hideFormal: true, mode: 'intuition' as ExplanationMode }
-      : { label: 'Bridge Ready', hideFormal: false, mode: 'balanced' as ExplanationMode };
-  }
-  if (level === 'intermediate') {
-    return { label: 'Balanced Builder', hideFormal: false, mode: 'balanced' as ExplanationMode };
-  }
-  return { label: 'Formal & Exam Ready', hideFormal: false, mode: 'exam' as ExplanationMode };
-}
 
 type StudyScrollSection = 'bridge' | 'walkthrough' | 'visual_guide' | 'symbols';
 
@@ -114,15 +103,13 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   } = usePortal();
 
   const existingReadiness = caliberAttempts[concept.id];
-  const [readinessOpen, setReadinessOpen] = useState(false);
-  const [selfLevel, setSelfLevel] = useState<SelfLevel>('intermediate');
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
-  const [quizScore, setQuizScore] = useState<number | null>(null);
-  const [quizTierLabel, setQuizTierLabel] = useState<string | null>(null);
+  const savedPlan = existingReadiness?.setupPlan ?? null;
+  const [retakingQuiz, setRetakingQuiz] = useState(false);
+  const [activePlan, setActivePlan] = useState<LabSetupPlan | null>(savedPlan);
   const [adaptiveQuiz, setAdaptiveQuiz] = useState<QuizQuestion[] | null>(null);
-  const [quizLoading, setQuizLoading] = useState(false);
-  const [quizSeed, setQuizSeed] = useState(1);
+  const [quizSource, setQuizSource] = useState<'ai' | 'curated'>('curated');
+  const [quizSeed, setQuizSeed] = useState(0);
+  const showPreLabCheck = !existingReadiness || retakingQuiz;
 
   const trackStep = useMemo(
     () => curatedTrack?.steps.find((s) => s.conceptId === concept.id) ?? null,
@@ -153,16 +140,26 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   );
 
   const deepDive = useMemo(() => getDeepDiveForConcept(concept), [concept]);
+  const currentPlan = activePlan ?? savedPlan;
 
-  const initialTab: 1 | 2 | 3 = activeFocus === 'code_xray' ? 2 : 1;
+  const initialTab: 1 | 2 | 3 =
+    activeFocus === 'code_xray'
+      ? 2
+      : currentPlan?.initialWorkspaceTab ?? 1;
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(initialTab);
-  const [studySection, setStudySection] = useState<StudyScrollSection>('bridge');
+  const [studySection, setStudySection] = useState<StudyScrollSection>(
+    currentPlan?.initialStudySection ?? 'bridge'
+  );
   const [vizDim, setVizDim] = useState<'2d' | '3d'>('2d');
   const [showVisualCue, setShowVisualCue] = useState(false);
   const [simParams, setSimParams] = useState<Record<string, number>>(() =>
-    getDefaultSimParams(concept.vizType)
+    currentPlan?.initialSimParams
+      ? clampSimParams(concept.vizType, currentPlan.initialSimParams)
+      : getDefaultSimParams(concept.vizType)
   );
-  const [activeProofStep, setActiveProofStep] = useState<number | null>(null);
+  const [activeProofStep, setActiveProofStep] = useState<number | null>(
+    currentPlan?.initialProofStep ?? null
+  );
   const [proofParamsCustom, setProofParamsCustom] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [pendingTutorPrompt, setPendingTutorPrompt] = useState<string | null>(null);
@@ -178,7 +175,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       ? 'intuition'
       : activeFocus === 'derivation_check'
         ? 'exam'
-        : adaptiveProfile.mode;
+        : currentPlan?.mode ?? adaptiveProfile.mode;
 
   const bugChallenge = useMemo(() => getBugChallengeForConcept(concept), [concept]);
   const proofSteps = useMemo(
@@ -190,8 +187,11 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     () =>
       concept.isDynamic
         ? { locked: false, blockingSem: null, blockingConcepts: [], remainingCount: 0, reason: '' }
-        : getConceptLockState(concept, CONCEPTS, progress, { isAdmin }),
-    [concept, progress, isAdmin]
+        : getConceptLockState(concept, CONCEPTS, progress, {
+            isAdmin,
+            stageYear: preferences.year,
+          }),
+    [concept, progress, isAdmin, preferences.year]
   );
 
   const handleSelectProofStep = useCallback(
@@ -206,10 +206,23 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   );
 
   const can3D = !concept.dynamicSim && supports3DVisualizer(concept);
-  const quiz = useMemo(
-    () => adaptiveQuiz ?? getQuizForConcept(concept),
-    [adaptiveQuiz, concept]
-  );
+  const fallbackFiveLevelQuiz = useMemo(() => {
+    const base = getQuizForConcept(concept);
+    const levels: Array<{ lvl: 1 | 2 | 3 | 4 | 5; role: 'refresher' | 'intuition' | 'core' | 'applied' | 'mastery' }> = [
+      { lvl: 1, role: 'refresher' },
+      { lvl: 2, role: 'intuition' },
+      { lvl: 3, role: 'core' },
+      { lvl: 4, role: 'applied' },
+      { lvl: 5, role: 'mastery' },
+    ];
+    return base.slice(0, 5).map((q, idx) => ({
+      ...q,
+      level: q.level ?? levels[idx]?.lvl ?? 3,
+      role: q.role ?? levels[idx]?.role ?? 'core',
+    }));
+  }, [concept]);
+  const quiz = adaptiveQuiz ?? fallbackFiveLevelQuiz;
+
   const activeMission = useMemo(
     () => concept.labMission ?? concept.dynamicSim?.labMission ?? getSimLabMission(concept.vizType),
     [concept]
@@ -217,35 +230,74 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const missionKey = `${concept.id}:${activeMission.id}`;
   const isMissionDone = Boolean(completedMissions[missionKey]);
 
-  async function fetchFreshAdaptiveQuiz(nextSeed: number) {
-    setQuizLoading(true);
-    setQuizAnswers({});
-    setQuizSubmitted(false);
-    setQuizScore(null);
-    setQuizTierLabel(null);
-    try {
-      const res = await fetch('/api/quiz/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          conceptId: concept.id,
-          weakRoots: weakQueue.map((w) => w.rootId),
-          refreshConcepts: Object.entries(progress)
-            .filter(([, s]) => s === 'refresh')
-            .map(([id]) => id),
-          recentMistakes: mistakes.slice(0, 4).map((m) => m.thinkingError.slice(0, 140)),
-          attemptSeed: nextSeed,
-        }),
+  // Automatically fetch a fresh 5-level diagnostic whenever shown without loaded questions
+  useEffect(() => {
+    if (!showPreLabCheck || adaptiveQuiz || lockState.locked) return;
+    let active = true;
+    const controller = new AbortController();
+
+    fetch('/api/quiz/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        conceptId: concept.id,
+        count: 5,
+        weakRoots: weakQueue.map((w) => w.rootId),
+        refreshConcepts: Object.entries(progress)
+          .filter(([, s]) => s === 'refresh' || s === 'getting_clear')
+          .map(([id]) => id),
+        recentMistakes: mistakes.slice(0, 4).map((m) => m.thinkingError.slice(0, 140)),
+        attemptSeed: quizSeed,
+      }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          questions?: QuizQuestion[];
+          source?: 'ai' | 'curated';
+        };
+        if (active && Array.isArray(data.questions) && data.questions.length >= 3) {
+          setAdaptiveQuiz(data.questions);
+          setQuizSource(data.source === 'ai' ? 'ai' : 'curated');
+        }
+      })
+      .catch(() => {
+        // Keep instant local 5-level fallback quiz on abort/network errors
       });
-      const data = (await res.json()) as { questions?: QuizQuestion[] };
-      if (Array.isArray(data.questions) && data.questions.length > 0) {
-        setAdaptiveQuiz(data.questions);
-        setQuizSeed(nextSeed);
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPreLabCheck, concept.id, lockState.locked, quizSeed]);
+
+  const rankedResources = useMemo(() => {
+    const pool: ConceptResource[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (item: ConceptResource) => {
+      if (!isSafeHttpsUrl(item.url) || seen.has(item.url)) return;
+      seen.add(item.url);
+      pool.push(item);
+    };
+    for (const rid of currentPlan?.missedRootIds ?? []) {
+      const rootRes = CONCEPT_MAP[rid]?.resources ?? [];
+      for (const r of rootRes.slice(0, 2)) {
+        pushUnique({
+          ...r,
+          conceptRootId: rid,
+          tags: Array.from(new Set([...(r.tags ?? []), 'refresher'])),
+        });
       }
-    } finally {
-      setQuizLoading(false);
     }
-  }
+    for (const r of concept.resources) pushUnique(r);
+    return rankResourcesForPlan(pool, {
+      missedRoles: currentPlan?.missedRoles ?? [],
+      missedRootIds: currentPlan?.missedRootIds ?? [],
+      mode: resolvedMode,
+    });
+  }, [concept.resources, currentPlan, resolvedMode]);
 
   const symbols = useMemo(() => getSymbolsForConcept(concept), [concept]);
   const practice = useMemo(() => getPracticeForConcept(concept), [concept]);
@@ -287,15 +339,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!readinessOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setReadinessOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [readinessOpen]);
-
   const handleApplySimParams = useCallback(
     (partial: Record<string, number>) => {
       let previous = simParams;
@@ -323,50 +366,62 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     markMissionCompleted(missionKey, concept.id, concept.prereqs);
   }, [missionKey, concept.id, concept.prereqs, markMissionCompleted]);
 
-  async function handleSubmitReadiness() {
-    let score = 0;
-    for (let i = 0; i < quiz.length; i++) {
-      const q = quiz[i];
-      const chosen = quizAnswers[i];
-      if (chosen === q.ans) {
-        score++;
-      } else if (chosen !== undefined) {
-        await flagWeakPrerequisite(concept.id, q.rootId, 'Readiness Check');
+  async function handlePreLabComplete(result: PreLabCheckResult) {
+    const { questions: qList, answers, score, total, setupPlan } = result;
+
+    // Flag missed prerequisite roots & log specific misconceptions
+    for (let i = 0; i < qList.length; i++) {
+      const q = qList[i];
+      const chosen = answers[i];
+      if (chosen !== undefined && chosen !== q.ans) {
+        await flagWeakPrerequisite(concept.id, q.rootId, 'Pre-Lab Diagnostic');
         await recordMistake({
           conceptId: concept.id,
           rootId: q.rootId,
           question: q.q,
-          chosenOption: q.opts[chosen] ?? 'Skipped',
+          chosenOption: q.opts[chosen] ?? '',
           correctOption: q.opts[q.ans] ?? '',
-          thinkingError: q.explain,
+          thinkingError: q.optionFeedback?.[chosen] ?? q.explain,
           probableAssumption:
             q.probableAssumption ??
-            'A prerequisite assumption was applied without checking the boundary condition.',
+            q.analogyFix ??
+            'Prerequisite assumption applied without checking the boundary condition.',
         });
       }
     }
-    const profile = getReadinessProfile(selfLevel, score);
-    const ratio = score / Math.max(1, quiz.length);
 
-    if (ratio >= 0.7) {
-      await setConceptStatus(concept.id, 'solid');
-    } else {
-      await setConceptStatus(concept.id, 'refresh');
-    }
+    const passedMost = setupPlan.estimatedLevel >= 4;
+    await setConceptStatus(concept.id, passedMost ? 'solid' : 'refresh');
+    recordAttemptDomino(concept.id, concept.prereqs, passedMost, 1.25);
 
-    recordAttemptDomino(concept.id, concept.prereqs, ratio >= 0.6, 1.25);
+    const mappedLevel =
+      setupPlan.estimatedLevel >= 4
+        ? 'expert'
+        : setupPlan.estimatedLevel >= 3
+          ? 'intermediate'
+          : 'beginner';
+
     await saveCaliberAttempt({
       conceptId: concept.id,
-      selfLevel,
+      selfLevel: mappedLevel,
       score,
-      total: quiz.length,
-      tierLabel: profile.label,
+      total,
+      tierLabel: `${setupPlan.levelLabel} (L${setupPlan.estimatedLevel}/5)`,
       completedAt: new Date().toISOString(),
+      setupPlan,
     });
-    setQuizScore(score);
-    setQuizTierLabel(profile.label);
-    setQuizSubmitted(true);
-    showToast(`Understanding updated (${score}/${quiz.length}) · Adapted to ${profile.label}`);
+
+    // Dynamically configure the Lab immediately from diagnostic findings
+    setActivePlan(setupPlan);
+    setActiveTab(setupPlan.initialWorkspaceTab);
+    setStudySection(setupPlan.initialStudySection);
+    setActiveProofStep(setupPlan.initialProofStep ?? null);
+    setProofParamsCustom(false);
+    if (setupPlan.initialSimParams) {
+      setSimParams(clampSimParams(concept.vizType, setupPlan.initialSimParams));
+    }
+    setRetakingQuiz(false);
+    showToast(`Lab tailored · L${setupPlan.estimatedLevel}/5 (${setupPlan.levelLabel})`);
   }
 
   async function handleSaveNote() {
@@ -443,7 +498,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/map"
-              aria-label="Back to Map"
+              aria-label="Back to Curriculum"
               className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150 shrink-0"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
@@ -502,23 +557,21 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setQuizAnswers({});
-                setQuizSubmitted(false);
-                setQuizScore(null);
-                setReadinessOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-              <span>
-                {existingReadiness
-                  ? `${existingReadiness.score}/${existingReadiness.total}`
-                  : 'Verify'}
-              </span>
-            </button>
+            {existingReadiness && !showPreLabCheck && (
+              <button
+                type="button"
+                onClick={() => {
+                  const nextSeed = quizSeed + 1;
+                  setQuizSeed(nextSeed);
+                  setAdaptiveQuiz(null);
+                  setRetakingQuiz(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                <span>Retake</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -533,55 +586,74 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           </div>
         </div>
 
-        {/* Single quiet underline tab row inside header */}
-        <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="tablist"
-            aria-label="Workspace sections"
-            className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full"
-          >
-            {(
-              [
-                { n: 1 as const, title: 'Connect & Simulate' },
-                { n: 2 as const, title: 'Behind the Code' },
-                { n: 3 as const, title: 'Lineage & Sources' },
-              ] as const
-            ).map((tab) => {
-              const selected = activeTab === tab.n;
-              return (
-                <button
-                  key={tab.n}
-                  id={`workspace-tab-${tab.n}`}
-                  role="tab"
-                  type="button"
-                  aria-selected={selected}
-                  aria-controls={`workspace-panel-${tab.n}`}
-                  onClick={() => setActiveTab(tab.n)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0 ${
-                    selected
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                  }`}
-                >
-                  {tab.title}
-                </button>
-              );
-            })}
-          </div>
+        {/* Single quiet underline tab row inside header (hidden while taking inline Pre-Lab Check) */}
+        {!showPreLabCheck && (
+          <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Workspace sections"
+              className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full"
+            >
+              {(
+                [
+                  { n: 1 as const, title: 'Connect & Simulate' },
+                  { n: 2 as const, title: 'Behind the Code' },
+                  { n: 3 as const, title: 'Lineage & Sources' },
+                ] as const
+              ).map((tab) => {
+                const selected = activeTab === tab.n;
+                return (
+                  <button
+                    key={tab.n}
+                    id={`workspace-tab-${tab.n}`}
+                    role="tab"
+                    type="button"
+                    aria-selected={selected}
+                    aria-controls={`workspace-panel-${tab.n}`}
+                    onClick={() => setActiveTab(tab.n)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0 ${
+                      selected
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                    }`}
+                  >
+                    {tab.title}
+                  </button>
+                );
+              })}
+            </div>
 
-          <span
-            title={adaptiveProfile.adaptationNote}
-            className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-faint)]"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-            <span>{Math.round(adaptiveProfile.understandingScore * 100)}%</span>
-          </span>
-        </div>
+            <span
+              title={currentPlan?.summaryLine ?? adaptiveProfile.adaptationNote}
+              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-faint)] max-w-[340px] truncate"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] shrink-0" />
+              <span className="truncate">
+                {currentPlan
+                  ? `L${currentPlan.estimatedLevel}/5 · ${currentPlan.levelLabel}`
+                  : `${Math.round(adaptiveProfile.understandingScore * 100)}%`}
+              </span>
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Main Content — Always keeps spacious 2-column Lab; AI Tutor slides over cleanly */}
-      <div className="space-y-5">
+      {/* Inline 5-Level Pre-Lab Diagnostic (gates uncalibrated concepts cleanly) */}
+      {showPreLabCheck ? (
+        <PreLabCheckCard
+          key={`${concept.id}-${quizSeed}`}
+          concept={concept}
+          questions={quiz}
+          source={quizSource}
+          beliefs={masteryBeliefs}
+          persona={preferences.persona}
+          onComplete={(res) => void handlePreLabComplete(res)}
+          onCancelRetake={existingReadiness ? () => setRetakingQuiz(false) : undefined}
+        />
+      ) : (
+        /* Main Content — Always keeps spacious 2-column Lab; AI Tutor slides over cleanly */
         <div className="space-y-5">
+          <div className="space-y-5">
           {/* TAB 1: CONNECT & SIMULATE */}
           {activeTab === 1 && (
             <section
@@ -1164,7 +1236,10 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       {downstreamIds.map((cid) => {
                         const child = CONCEPT_MAP[cid];
                         if (!child) return null;
-                        const childLock = getConceptLockState(child, CONCEPTS, progress, { isAdmin });
+                        const childLock = getConceptLockState(child, CONCEPTS, progress, {
+                          isAdmin,
+                          stageYear: preferences.year,
+                        });
                         if (childLock.locked) {
                           return (
                             <div
@@ -1211,11 +1286,18 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               </div>
 
               <div className="rounded-xl glass-panel p-5 space-y-3">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Curated References ({concept.resources.length})
-                </h2>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                    Resources &amp; Deep References ({rankedResources.length})
+                  </h2>
+                  {currentPlan && (
+                    <span className="font-mono text-[10px] text-[var(--text-faint)]">
+                      Ranked for L{currentPlan.estimatedLevel} ({currentPlan.levelLabel})
+                    </span>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {concept.resources.map((res) => (
+                  {rankedResources.map((res) => (
                     <a
                       key={res.url + res.ref}
                       href={isSafeHttpsUrl(res.url) ? res.url : '#'}
@@ -1225,8 +1307,13 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-medium text-[var(--accent)]">
-                            {res.type}
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium text-[var(--accent)]">
+                            <span>{res.type}</span>
+                            {res.conceptRootId && (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--terra-soft)] text-[var(--terra)] text-[9px]">
+                                Refresher
+                              </span>
+                            )}
                           </span>
                           <ExternalLink className="w-3.5 h-3.5 text-[var(--text-faint)]" strokeWidth={1.75} />
                         </div>
@@ -1234,6 +1321,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                           {res.source}
                         </div>
                         <div className="text-xs text-[var(--text-secondary)]">{res.ref}</div>
+                        <p className="text-[11px] text-[var(--text-faint)] line-clamp-2 pt-0.5">
+                          {res.focus}
+                        </p>
                       </div>
                     </a>
                   ))}
@@ -1244,7 +1334,10 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
 
           {/* Clean Footer Progression Bar */}
           {nextConcept && (() => {
-            const nextLock = getConceptLockState(nextConcept, CONCEPTS, progress, { isAdmin });
+            const nextLock = getConceptLockState(nextConcept, CONCEPTS, progress, {
+              isAdmin,
+              stageYear: preferences.year,
+            });
             return (
               <div className="rounded-xl glass-panel px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs">
@@ -1270,9 +1363,24 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               </div>
             );
           })()}
-        </div>
+          </div>
 
-        {/* Slide-Over AI Tutor Drawer (never squishes the 2-column Lab!) */}
+          {/* Slide-Over AI Tutor Drawer (never squishes the 2-column Lab!) */}
+          <AgenticTutorDrawer
+            concept={concept}
+            open={tutorOpen}
+            onClose={() => setTutorOpen(false)}
+            simParams={simParams}
+            onApplySimParams={handleApplySimParams}
+            onApplyPreset={handleApplyPreset}
+            pendingPrompt={pendingTutorPrompt}
+            onConsumePendingPrompt={() => setPendingTutorPrompt(null)}
+          />
+        </div>
+      )}
+
+      {/* Slide-Over AI Tutor remains accessible even during inline Pre-Lab Check */}
+      {showPreLabCheck && (
         <AgenticTutorDrawer
           concept={concept}
           open={tutorOpen}
@@ -1283,152 +1391,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           pendingPrompt={pendingTutorPrompt}
           onConsumePendingPrompt={() => setPendingTutorPrompt(null)}
         />
-      </div>
-
-      {/* Understanding Calibration Modal */}
-      {readinessOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Understanding Check for ${concept.title}`}
-          className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setReadinessOpen(false);
-          }}
-        >
-          <div className="popover-enter bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl rounded-xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-medium text-[var(--accent)]">
-                  Adaptive Understanding Calibration
-                </span>
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                  {concept.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Close calibration check"
-                onClick={() => setReadinessOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
-              >
-                <X className="w-4 h-4" strokeWidth={1.75} />
-              </button>
-            </div>
-
-            {quizSubmitted && quizScore !== null && (
-              <div className="p-3.5 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[var(--text-primary)]">
-                  Score: {quizScore}/{quiz.length} ({Math.round((quizScore / Math.max(1, quiz.length)) * 100)}%)
-                </span>
-                <span className="font-mono text-[11px] text-[var(--sage)]">
-                  Profile: {quizTierLabel ?? getReadinessProfile(selfLevel, quizScore).label}
-                </span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
-                {(['beginner', 'intermediate', 'expert'] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setSelfLevel(lvl)}
-                    className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
-                      selfLevel === lvl
-                        ? 'bg-[var(--surface)] text-[var(--accent)] shadow-2xs border border-[var(--border-hairline)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                disabled={quizLoading}
-                onClick={() => void fetchFreshAdaptiveQuiz(quizSeed + 1)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${quizLoading ? 'animate-spin' : ''}`}
-                  strokeWidth={1.75}
-                />
-                <span>{quizLoading ? 'Generating…' : 'New set'}</span>
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {quiz.map((q, qIdx) => {
-                const chosen = quizAnswers[qIdx];
-                return (
-                  <div
-                    key={q.q}
-                    className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 space-y-2.5"
-                  >
-                    <div className="text-xs font-medium text-[var(--text-primary)]">
-                      {qIdx + 1}. <MathRichText text={q.q} />
-                    </div>
-                    <div className="grid grid-cols-1 gap-2">
-                      {q.opts.map((opt, optIdx) => {
-                        const isPicked = chosen === optIdx;
-                        const isRight = quizSubmitted && optIdx === q.ans;
-                        const isWrong = quizSubmitted && isPicked && optIdx !== q.ans;
-                        return (
-                          <button
-                            key={optIdx}
-                            type="button"
-                            disabled={quizSubmitted}
-                            onClick={() =>
-                              setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))
-                            }
-                            className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
-                              isRight
-                                ? 'bg-[var(--sage-soft)] border-[var(--sage)] text-[var(--text-primary)]'
-                                : isWrong
-                                  ? 'bg-[var(--crimson-soft)] border-[var(--crimson)] text-[var(--text-primary)]'
-                                  : isPicked
-                                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                                    : 'bg-[var(--surface)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-                            }`}
-                          >
-                            <MathRichText text={opt} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {quizSubmitted && (
-                      <p className="text-xs text-[var(--text-secondary)] pt-0.5">
-                        <MathRichText text={q.explain} />
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[var(--border-hairline)]">
-              <button
-                type="button"
-                onClick={() => setReadinessOpen(false)}
-                className="h-9 px-3.5 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)]"
-              >
-                Close
-              </button>
-              {!quizSubmitted && (
-                <button
-                  type="button"
-                  disabled={Object.keys(quizAnswers).length < quiz.length}
-                  onClick={() => void handleSubmitReadiness()}
-                  className="h-9 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
-                >
-                  Submit
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
       )}
     </div>
   );

@@ -1,10 +1,16 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Standalone Math-to-ML Student Portal', () => {
-  test('loads /map with 28 Sem 1–7 concepts, dark mode toggle, and Cmd+K palette', async ({ page }) => {
+  test('loads /map with 28 Sem 1–7 concepts, Curriculum title, dark mode toggle, and Cmd+K palette', async ({ page }) => {
     await page.goto('/map');
-    await expect(page.getByRole('heading', { name: /Sem 1–7 Math → ML Learning Map/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Sem 1–7 Math → ML Curriculum/i })).toBeVisible();
     await expect(page.getByText(/28 connected concepts/i)).toBeVisible();
+
+    // Verify Graph and Flowchart view toggles
+    await page.getByRole('button', { name: /Dependency Graph/i }).click();
+    await expect(page.getByRole('button', { name: /Flowchart/i })).toBeVisible();
+    await page.getByRole('button', { name: /Flowchart/i }).click();
+    await expect(page.locator('.react-flow')).toBeVisible();
 
     // Open Cmd/Ctrl+K palette via Navbar trigger and search outside-syllabus topic
     await page.getByRole('button', { name: /Open command palette/i }).click();
@@ -15,12 +21,23 @@ test.describe('Standalone Math-to-ML Student Portal', () => {
     await page.keyboard.press('Escape');
 
     // Toggle theme cleanly
-    await page.getByRole('button', { name: /Switch theme/i }).click();
+    await page.getByRole('button', { name: /Switch to (light|dark) theme/i }).click();
   });
 
-  test('navigates to Sem 7 Shapley concept workspace, expands all simulation parameters, and opens AI Tutor Drawer', async ({ page }) => {
+  test('runs inline 5-level Pre-Lab Check on Shapley concept before opening tailored Lab and AI Tutor', async ({ page }) => {
     await page.goto('/concept/shapley-xai');
     await expect(page.getByRole('heading', { name: /Shapley Values & Integrated Gradients/i })).toBeVisible();
+
+    // Complete all 5 inline diagnostic levels (no skip bypass)
+    const diagnostic = page.getByRole('region', { name: /Pre-lab diagnostic/i });
+    await expect(diagnostic).toBeVisible();
+    for (let step = 0; step < 5; step++) {
+      await diagnostic.getByRole('button', { name: /^A\s/i }).click();
+      await diagnostic.getByRole('button', { name: /Next|See Lab Plan/i }).click();
+    }
+    await page.getByRole('button', { name: /Start Lab/i }).click();
+
+    // Tailored Lab is now visible
     await expect(page.getByText(/Where ML Uses It/i)).toBeVisible();
     await expect(page.getByText(/Why It Matters/i)).toBeVisible();
 
@@ -39,9 +56,12 @@ test.describe('Standalone Math-to-ML Student Portal', () => {
     await expect(page.getByText(/What the Tutor Remembers/i)).toBeVisible();
   });
 
-  test('shows non-empty Stage 4 (Sem 7) progress in /my-semester', async ({ page }) => {
-    await page.goto('/my-semester');
+  test('shows sidebar deep links to Weak Roots and Library & Notes in /my-semester', async ({ page }) => {
+    await page.goto('/my-semester?tab=gaps');
     await expect(page.getByRole('heading', { name: /Progress/i })).toBeVisible();
-    await expect(page.getByText(/Concept Mastery Breakdown/i)).toBeVisible();
+    await expect(page.getByText(/Flagged math roots/i)).toBeVisible();
+
+    await page.goto('/my-semester?tab=library');
+    await expect(page.getByText(/Saved Bridge Cards/i)).toBeVisible();
   });
 });

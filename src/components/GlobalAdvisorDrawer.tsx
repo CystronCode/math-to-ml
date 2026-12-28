@@ -196,6 +196,7 @@ export function GlobalAdvisorDrawer() {
       if (target) {
         const lockState = getConceptLockState(target, CONCEPTS, progress, {
           isAdmin: user?.role === 'admin',
+          stageYear: preferences.year,
         });
         if (lockState.locked) {
           showToast(lockState.reason);

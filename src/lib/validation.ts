@@ -118,6 +118,18 @@ export const explainRequestSchema = z.object({
   weakRoots: z.array(z.string().max(64)).max(12).optional(),
 });
 
+export const resourcesRecommendSchema = z.object({
+  conceptId: z.string().trim().min(1).max(64).optional(),
+  topic: z.string().trim().min(2).max(120).optional(),
+  missedRoles: z
+    .array(z.enum(['refresher', 'intuition', 'core', 'applied', 'mastery']))
+    .max(5)
+    .default([]),
+  missedRootIds: z.array(z.string().max(64)).max(6).default([]),
+  mode: explanationModeSchema.default('balanced'),
+  verifyLive: z.boolean().default(false),
+});
+
 export const curateRequestSchema = z.object({
   goalText: z.string().trim().min(2, 'Describe your study goal.').max(200),
   persona: learnerPersonaSchema.default('intuition_first'),

@@ -305,7 +305,18 @@ export function CommandPalette() {
               className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
               <GitFork className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Open Learning Map</span>
+              <span>Open Curriculum</span>
+            </Command.Item>
+            <Command.Item
+              value="nav-graph"
+              onSelect={() => {
+                close();
+                router.push('/map?view=graph');
+              }}
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+            >
+              <GitFork className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Open Concept Graph &amp; Flowchart</span>
             </Command.Item>
             <Command.Item
               value="nav-progress"

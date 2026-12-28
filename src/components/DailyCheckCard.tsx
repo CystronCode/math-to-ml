@@ -23,6 +23,7 @@ export function DailyCheckCard({
 }: DailyCheckCardProps = {}) {
   const {
     user,
+    preferences,
     weakQueue,
     progress,
     mistakes,
@@ -35,7 +36,10 @@ export function DailyCheckCard({
 
   const targetConcept = useMemo(() => {
     const isUnlocked = (c: (typeof CONCEPTS)[number]) =>
-      !getConceptLockState(c, CONCEPTS, progress, { isAdmin }).locked;
+      !getConceptLockState(c, CONCEPTS, progress, {
+        isAdmin,
+        stageYear: preferences.year,
+      }).locked;
     const firstWeak = weakQueue[0]?.rootId ? CONCEPT_MAP[weakQueue[0].rootId] : null;
     if (firstWeak && isUnlocked(firstWeak)) return firstWeak;
     const firstRefresh = CONCEPTS.find(
@@ -47,7 +51,7 @@ export function DailyCheckCard({
     const firstUnfinished = CONCEPTS.find((c) => progress[c.id] !== 'solid' && isUnlocked(c));
     if (firstUnfinished) return firstUnfinished;
     return CONCEPTS.find((c) => c.id === 'matrices') ?? CONCEPTS[0];
-  }, [weakQueue, progress, isAdmin]);
+  }, [weakQueue, progress, isAdmin, preferences.year]);
 
   const [internalOpen, setInternalOpen] = useState(false);
   const open = expanded ?? internalOpen;

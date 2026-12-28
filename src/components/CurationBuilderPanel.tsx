@@ -246,7 +246,10 @@ export function CurationBuilderPanel({ onClose }: { onClose?: () => void } = {})
                   ? CONCEPT_MAP[nextIncompleteStep.conceptId]
                   : null;
                 const lockState = target
-                  ? getConceptLockState(target, CONCEPTS, progress, { isAdmin })
+                  ? getConceptLockState(target, CONCEPTS, progress, {
+                      isAdmin,
+                      stageYear: preferences.year,
+                    })
                   : null;
                 if (lockState?.locked) {
                   return (
@@ -296,7 +299,10 @@ export function CurationBuilderPanel({ onClose }: { onClose?: () => void } = {})
                     : `/concept/${step.conceptId}?focus=${step.focus}`;
                   const target = !step.isDynamic ? CONCEPT_MAP[step.conceptId] : null;
                   const stepLock = target
-                    ? getConceptLockState(target, CONCEPTS, progress, { isAdmin })
+                    ? getConceptLockState(target, CONCEPTS, progress, {
+                        isAdmin,
+                        stageYear: preferences.year,
+                      })
                     : null;
                   const isStepLocked = Boolean(stepLock?.locked);
 

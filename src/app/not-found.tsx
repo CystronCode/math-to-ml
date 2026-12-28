@@ -9,7 +9,7 @@ export default function NotFoundPage() {
         This page is not in the Sem 1–7 catalog
       </h1>
       <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-        Return to the Learning Map or press Ctrl K to create an outside-syllabus Bridge Card for
+        Return to Curriculum or press Ctrl K to create an outside-syllabus Bridge Card for
         any math topic.
       </p>
       <div className="flex items-center gap-2.5 pt-2">
@@ -17,7 +17,7 @@ export default function NotFoundPage() {
           href="/map"
           className="inline-flex items-center h-9 px-4 rounded-lg tactile-cta text-xs font-medium"
         >
-          Open Learning Map
+          Open Curriculum
         </Link>
         <Link
           href="/my-semester"

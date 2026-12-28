@@ -1,6 +1,7 @@
 import type { Concept, PracticeDrill, QuizQuestion, SymbolMeaning } from '@/lib/types';
 import { CONCEPT_DEEP_DIVES } from '@/data/conceptDeepGuides';
 import { CONCEPT_ENRICHMENT } from '@/data/conceptEnrichment';
+import { CONCEPT_RESOURCES } from '@/data/conceptResources';
 import { SEM7_CONCEPTS } from '@/data/sem7Concepts';
 
 const BASE_RAW_CONCEPTS: Array<Omit<Concept, "track">> = [
@@ -1823,11 +1824,13 @@ export const CONCEPTS: Concept[] = [
       whyUsed: extra?.whyUsed ?? base.whyUsed,
       libraryShortcut: extra?.libraryShortcut ?? base.libraryShortcut,
       deepDive: CONCEPT_DEEP_DIVES[base.id],
+      resources: CONCEPT_RESOURCES[base.id] ?? base.resources,
     };
   }),
   ...SEM7_CONCEPTS.map((sem7): Concept => ({
     ...sem7,
     deepDive: sem7.deepDive ?? CONCEPT_DEEP_DIVES[sem7.id],
+    resources: CONCEPT_RESOURCES[sem7.id] ?? sem7.resources,
   })),
 ];
 
@@ -2144,7 +2147,7 @@ export function requiresNumPyXRay(concept: Concept): boolean {
 export function isSafeHttpsUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' || u.protocol === 'http:';
+    return u.protocol === 'https:';
   } catch {
     return false;
   }

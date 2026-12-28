@@ -10,6 +10,7 @@ import {
   validateQuizQuestions,
 } from '@/lib/aiGuardrails';
 import { generateStructuredJson } from '@/lib/llmProvider';
+import { buildTopicFallbackResources } from '@/lib/resourceRanker';
 import { evaluateSafeExpr } from '@/lib/safeExpr';
 import type { DynamicSimSpec } from '@/lib/simSchemas';
 import { slugifyTopic } from '@/lib/slug';
@@ -183,15 +184,7 @@ function buildFallbackDynamicConcept(
     },
     code: `import numpy as np\n\n# Vectorized NumPy reference for ${topic}\nx = np.linspace(-3.0, 3.0, 64).reshape(64, 1)  # Batched 1D grid (64, 1)\nW = np.array([[1.2, -0.6, 0.8]])               # Projection weights (1, 3)\nreg_lambda = 0.25\n\nprojected = np.tanh(x @ W)                     # Nonlinear basis (64, 3)\npenalty = 0.5 * reg_lambda * (x ** 2)          # Conditioning term (64, 1)\nresponse = projected.mean(axis=1, keepdims=True) + penalty\n\nassert response.shape == (64, 1)\nprint(f"${topic} output shape: {response.shape}, mean={response.mean():.3f}")`,
     codeNotes: `Click each Math Building Block on the left to highlight the corresponding NumPy lines for ${topic}.`,
-    resources: [
-      {
-        type: 'Book',
-        source: 'Mathematics for Machine Learning (Deisenroth, Faisal, Ong)',
-        ref: 'Foundational Linear Algebra, Calculus & Probability Chapters',
-        focus: `Trace the core linear algebra and probability identities supporting ${topic}.`,
-        url: 'https://mml-book.github.io/',
-      },
-    ],
+    resources: buildTopicFallbackResources(topic),
     quiz: [
       {
         q: `What breaks first in an implementation of ${topic} if inner matrix dimensions or broadcasting axes are misaligned?`,

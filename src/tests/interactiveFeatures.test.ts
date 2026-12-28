@@ -104,6 +104,27 @@ describe('Interactive Math2ML features', () => {
     expect(getConceptLockState(sem3[0], CONCEPTS, emptyProgress, { isAdmin: true }).locked).toBe(
       false
     );
+
+    // Cumulative stage-based unlocking: Sem 1-2 -> 2, Sem 3-4 -> 4, Sem 5-6 -> 6, Sem 7 -> 7
+    const sem4 = CONCEPTS.filter((c) => c.sem === 4);
+    const sem5 = CONCEPTS.filter((c) => c.sem === 5);
+    const sem6 = CONCEPTS.filter((c) => c.sem === 6);
+    const sem7 = CONCEPTS.filter((c) => c.sem === 7);
+
+    expect(getHighestUnlockedSemester(CONCEPTS, emptyProgress, { stageYear: 1 })).toBe(2);
+    expect(getConceptLockState(sem2[0], CONCEPTS, emptyProgress, { stageYear: 1 }).locked).toBe(false);
+    expect(getConceptLockState(sem3[0], CONCEPTS, emptyProgress, { stageYear: 1 }).locked).toBe(true);
+
+    expect(getHighestUnlockedSemester(CONCEPTS, emptyProgress, { stageYear: 2 })).toBe(4);
+    expect(getConceptLockState(sem4[0], CONCEPTS, emptyProgress, { stageYear: 2 }).locked).toBe(false);
+    expect(getConceptLockState(sem5[0], CONCEPTS, emptyProgress, { stageYear: 2 }).locked).toBe(true);
+
+    expect(getHighestUnlockedSemester(CONCEPTS, emptyProgress, { stageYear: 3 })).toBe(6);
+    expect(getConceptLockState(sem6[0], CONCEPTS, emptyProgress, { stageYear: 3 }).locked).toBe(false);
+    expect(getConceptLockState(sem7[0], CONCEPTS, emptyProgress, { stageYear: 3 }).locked).toBe(true);
+
+    expect(getHighestUnlockedSemester(CONCEPTS, emptyProgress, { stageYear: 4 })).toBe(7);
+    expect(getConceptLockState(sem7[0], CONCEPTS, emptyProgress, { stageYear: 4 }).locked).toBe(false);
   });
 
   it('computes study streak and semester/domain readiness accurately', () => {

@@ -32,8 +32,8 @@ export default function ErrorPage({
       </h1>
       <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
         {isOffline
-          ? 'Your saved notes and progress remain safe locally. Reconnect and try again, or return to the Learning Map.'
-          : 'Your saved notes and progress remain safe. Reload this section or return to the Learning Map.'}
+          ? 'Your saved notes and progress remain safe locally. Reconnect and try again, or return to Curriculum.'
+          : 'Your saved notes and progress remain safe. Reload this section or return to Curriculum.'}
       </p>
       {error.digest && (
         <div className="font-mono text-[11px] text-[var(--text-faint)]">

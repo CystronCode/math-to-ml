@@ -101,14 +101,28 @@ export interface SymbolMeaning {
   layman: string;
 }
 
+export type ResourceType = 'Book' | 'Video' | 'Paper' | 'Docs' | 'Interactive';
+
+export type ResourceTag =
+  | 'refresher'
+  | 'intuition'
+  | 'code'
+  | 'derivation'
+  | 'paper'
+  | 'interactive';
+
 export interface ConceptResource {
-  type: 'Book' | 'Video';
+  type: ResourceType;
   source: string;
   ref: string;
   focus: string;
   url: string;
+  tags?: ResourceTag[];
+  conceptRootId?: string;
   needsReview?: boolean;
 }
+
+export type QuizRole = 'refresher' | 'intuition' | 'core' | 'applied' | 'mastery';
 
 export interface QuizQuestion {
   q: string;
@@ -118,6 +132,29 @@ export interface QuizQuestion {
   explain: string;
   probableAssumption?: string;
   depth?: 'intuition' | 'derivation' | 'code_debug';
+  level?: 1 | 2 | 3 | 4 | 5;
+  role?: QuizRole;
+  /** Per-option explanation shown immediately when the student selects an option */
+  optionFeedback?: string[];
+  /** Plain-English analogy or mental-model fix shown after a wrong answer */
+  analogyFix?: string;
+}
+
+export interface LabSetupPlan {
+  conceptId: string;
+  estimatedLevel: 1 | 2 | 3 | 4 | 5;
+  levelLabel: string;
+  mode: ExplanationMode;
+  initialWorkspaceTab: 1 | 2 | 3;
+  initialStudySection: 'bridge' | 'walkthrough' | 'visual_guide' | 'symbols';
+  initialSimPresetId?: string | null;
+  initialSimParams?: Record<string, number>;
+  initialProofStep?: number | null;
+  missedLevels: Array<1 | 2 | 3 | 4 | 5>;
+  missedRoles: QuizRole[];
+  missedRootIds: string[];
+  summaryLine: string;
+  createdAt: string;
 }
 
 export interface RepresentationGuide {
@@ -242,6 +279,7 @@ export interface CaliberAttempt {
   total: number;
   tierLabel: string;
   completedAt: string;
+  setupPlan?: LabSetupPlan;
 }
 
 export interface ConceptNote {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { MySemesterView } from '@/components/MySemesterView';
 
@@ -9,5 +9,16 @@ export const metadata: Metadata = {
 };
 
 export default function MySemesterPage() {
-  return <MySemesterView />;
+  return (
+    <Suspense
+      fallback={
+        <div
+          aria-busy="true"
+          className="h-[420px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6"
+        />
+      }
+    >
+      <MySemesterView />
+    </Suspense>
+  );
 }

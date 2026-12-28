@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Background,
   Controls,
@@ -23,6 +23,7 @@ import {
 } from '@/data/concepts';
 import { getDeepDiveForConcept } from '@/data/conceptDeepGuides';
 import { inferLearnerFrontier } from '@/lib/adaptiveUnderstanding';
+import { buildIsolatedFlowchartLayout } from '@/lib/flowchartLayout';
 import { getConceptLockState, getHighestUnlockedSemester } from '@/lib/semesterLock';
 import { usePortal } from '@/components/PortalProvider';
 import { useVizTheme } from '@/lib/useVizTheme';
@@ -53,8 +54,11 @@ type ExplorerTab =
   | 'sem-7';
 
 export function ConceptMapView() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const focusParam = searchParams.get('focus');
+  const viewParam = searchParams.get('view');
+  const pathParam = searchParams.get('path');
   const palette = useVizTheme();
 
   const {
@@ -90,15 +94,36 @@ export function ConceptMapView() {
     ]
   );
 
-  const [viewMode, setViewMode] = useState<'pathway' | 'full_map'>('pathway');
+  const viewMode: 'pathway' | 'full_map' = viewParam === 'graph' ? 'full_map' : 'pathway';
+  const studyPathOpen = viewMode === 'pathway' && pathParam === 'open';
   const [deckLayout, setDeckLayout] = useState<'grid' | 'row'>('grid');
   const [activeScrollTab, setActiveScrollTab] = useState<ExplorerTab>('recommended');
   const [pillarFilter, setPillarFilter] = useState<string>('ALL');
-  const [mapLayout, setMapLayout] = useState<'semester' | 'pillar'>('semester');
+  const [mapLayout, setMapLayout] = useState<'semester' | 'pillar' | 'flowchart'>('semester');
   const [isolatePath, setIsolatePath] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [checkExpanded, setCheckExpanded] = useState(false);
-  const [studyPathOpen, setStudyPathOpen] = useState(false);
+
+  const setViewMode = (next: 'pathway' | 'full_map') => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === 'full_map') {
+      params.set('view', 'graph');
+      params.delete('path');
+    } else {
+      params.delete('view');
+    }
+    const qs = params.toString();
+    router.replace(qs ? `/map?${qs}` : '/map', { scroll: false });
+  };
+
+  const setStudyPathOpen = (next: boolean) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete('view');
+    if (next) params.set('path', 'open');
+    else params.delete('path');
+    const qs = params.toString();
+    router.replace(qs ? `/map?${qs}` : '/map', { scroll: false });
+  };
 
   const initialSelected =
     (focusParam && CONCEPT_MAP[focusParam] ? focusParam : null) ??
@@ -110,19 +135,26 @@ export function ConceptMapView() {
   const powers = useMemo(() => getRecursivePowers(selectedId), [selectedId]);
 
   const highestUnlockedSem = useMemo(
-    () => getHighestUnlockedSemester(CONCEPTS, progress, { isAdmin }),
-    [progress, isAdmin]
+    () =>
+      getHighestUnlockedSemester(CONCEPTS, progress, {
+        isAdmin,
+        stageYear: preferences.year,
+      }),
+    [progress, isAdmin, preferences.year]
   );
 
   const heroConcept = useMemo(() => {
-    const frontierLock = getConceptLockState(frontier.focusConcept, CONCEPTS, progress, { isAdmin });
+    const frontierLock = getConceptLockState(frontier.focusConcept, CONCEPTS, progress, {
+      isAdmin,
+      stageYear: preferences.year,
+    });
     if (!frontierLock.locked) return frontier.focusConcept;
     return (
       CONCEPTS.find(
         (c) => c.sem <= highestUnlockedSem && progress[c.id] !== 'solid'
       ) ?? CONCEPTS[0]
     );
-  }, [frontier.focusConcept, progress, isAdmin, highestUnlockedSem]);
+  }, [frontier.focusConcept, progress, isAdmin, preferences.year, highestUnlockedSem]);
   const heroDeepDive = useMemo(() => getDeepDiveForConcept(heroConcept), [heroConcept]);
 
   const solidCount = useMemo(
@@ -159,8 +191,18 @@ export function ConceptMapView() {
         .map((item) => item.concept)
         .filter((c) => c.id !== heroConcept.id);
       pool.sort((a, b) => {
-        const aLocked = getConceptLockState(a, CONCEPTS, progress, { isAdmin }).locked ? 1 : 0;
-        const bLocked = getConceptLockState(b, CONCEPTS, progress, { isAdmin }).locked ? 1 : 0;
+        const aLocked = getConceptLockState(a, CONCEPTS, progress, {
+          isAdmin,
+          stageYear: preferences.year,
+        }).locked
+          ? 1
+          : 0;
+        const bLocked = getConceptLockState(b, CONCEPTS, progress, {
+          isAdmin,
+          stageYear: preferences.year,
+        }).locked
+          ? 1
+          : 0;
         if (aLocked !== bLocked) return aLocked - bLocked;
         return a.sem - b.sem;
       });
@@ -175,7 +217,7 @@ export function ConceptMapView() {
       pool = pool.filter((c) => c.domain === pillarFilter);
     }
     return pool;
-  }, [activeScrollTab, frontier.adaptiveStream, heroConcept.id, isAdmin, pillarFilter, progress, searchQuery]);
+  }, [activeScrollTab, frontier.adaptiveStream, heroConcept.id, isAdmin, pillarFilter, preferences.year, progress, searchQuery]);
 
   const typoHits = useMemo(
     () =>
@@ -185,12 +227,124 @@ export function ConceptMapView() {
     [searchQuery, activeTabConcepts.length]
   );
 
-  // Build React Flow graph nodes
+  // Build React Flow graph nodes & smooth curved Bézier edges (supports Sem / Pillar / Isolated Flowchart)
   const { rfNodes, rfEdges } = useMemo(() => {
+    const activeLineage = new Set<string>([selectedId, ...roots, ...powers]);
+    const useFlowchart = mapLayout === 'flowchart';
+
+    if (useFlowchart) {
+      const layout = buildIsolatedFlowchartLayout(selectedId, roots, powers, CONCEPT_MAP);
+      const flowIds = new Set(layout.map((n) => n.id));
+      const nodes: Node[] = layout.map((pos) => {
+        const c = CONCEPT_MAP[pos.id];
+        const st = progress[c.id];
+        const isSel = pos.role === 'selected';
+        const isRoot = pos.role === 'root';
+        const badgeColor =
+          st === 'solid'
+            ? palette.secondary
+            : st === 'refresh' || st === 'getting_clear'
+              ? '#D97706'
+              : null;
+
+        let bg = palette.isDark ? '#0F172A' : '#FFFFFF';
+        let border = palette.isDark ? 'rgba(226,232,240,0.14)' : 'rgba(15,23,42,0.10)';
+        let shadow = '0 6px 20px -10px rgba(15,23,42,0.12)';
+        if (isSel) {
+          bg = palette.isDark ? '#1E1B4B' : '#EEF2FF';
+          border = palette.primary;
+          shadow = `0 0 0 3px ${palette.isDark ? 'rgba(129,140,248,0.22)' : 'rgba(79,70,229,0.18)'}, 0 12px 28px -10px rgba(79,70,229,0.28)`;
+        } else if (isRoot) {
+          bg = palette.isDark ? '#2E1065' : '#F5F3FF';
+          border = palette.accent;
+        } else {
+          bg = palette.isDark ? '#042F2E' : '#F0FDFA';
+          border = palette.secondary;
+        }
+
+        return {
+          id: c.id,
+          position: { x: pos.x, y: pos.y },
+          sourcePosition: 'right' as unknown as Node['sourcePosition'],
+          targetPosition: 'left' as unknown as Node['targetPosition'],
+          data: {
+            label: (
+              <div className="text-left space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                  <span className="opacity-75 truncate">
+                    Sem {c.sem} · {isSel ? 'Focus' : isRoot ? 'Root' : 'ML'}
+                  </span>
+                  {badgeColor && (
+                    <span
+                      style={{
+                        width: 7,
+                        height: 7,
+                        borderRadius: 999,
+                        backgroundColor: badgeColor,
+                        display: 'inline-block',
+                      }}
+                    />
+                  )}
+                </div>
+                <div className="text-[13px] font-semibold leading-snug line-clamp-2">
+                  {c.title}
+                </div>
+                <div
+                  className="px-2 py-1 rounded-md text-[10px] overflow-hidden"
+                  style={{
+                    background: palette.isDark
+                      ? 'rgba(15,23,42,0.55)'
+                      : 'rgba(255,255,255,0.72)',
+                    border: `1px solid ${palette.isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)'}`,
+                  }}
+                >
+                  <KaTeXFormula latex={c.mlLatex} displayMode={false} />
+                </div>
+              </div>
+            ),
+          },
+          style: {
+            width: 248,
+            background: bg,
+            color: palette.text,
+            border: `${isSel ? 2 : 1.5}px solid ${border}`,
+            borderRadius: 14,
+            padding: '11px 13px',
+            cursor: 'pointer',
+            boxShadow: shadow,
+          },
+        };
+      });
+
+      const edges: Edge[] = [];
+      for (const id of flowIds) {
+        const c = CONCEPT_MAP[id];
+        if (!c) continue;
+        for (const pid of c.prereqs) {
+          if (!flowIds.has(pid)) continue;
+          const isRootEdge = (c.id === selectedId || roots.has(c.id)) && roots.has(pid);
+          const stroke = isRootEdge ? palette.accent : palette.secondary;
+          edges.push({
+            id: `${pid}->${c.id}`,
+            type: 'default', // Smooth cubic Bézier curve
+            source: pid,
+            target: c.id,
+            animated: c.id === selectedId || pid === selectedId,
+            markerEnd: { type: MarkerType.ArrowClosed, color: stroke, width: 18, height: 18 },
+            style: {
+              stroke,
+              strokeWidth: c.id === selectedId || pid === selectedId ? 2.4 : 1.8,
+              opacity: 0.92,
+            },
+          });
+        }
+      }
+      return { rfNodes: nodes, rfEdges: edges };
+    }
+
     const visibleConcepts = CONCEPTS.filter(
       (c) => pillarFilter === 'ALL' || c.domain === pillarFilter
     );
-    const activeLineage = new Set<string>([selectedId, ...roots, ...powers]);
     const finalConcepts = isolatePath
       ? visibleConcepts.filter((c) => activeLineage.has(c.id))
       : visibleConcepts;
@@ -343,15 +497,15 @@ export function ConceptMapView() {
             : palette.gridMajor;
         edges.push({
           id: `${pid}->${c.id}`,
-          type: 'smoothstep',
+          type: 'default', // Smooth curved cubic Bézier edge
           source: pid,
           target: c.id,
           animated: false,
           markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
           style: {
             stroke,
-            strokeWidth: isRootEdge || isPowerEdge ? 1.8 : 1,
-            opacity: isRootEdge || isPowerEdge ? 0.92 : 0.24,
+            strokeWidth: isRootEdge || isPowerEdge ? 2 : 1.15,
+            opacity: isRootEdge || isPowerEdge ? 0.94 : 0.28,
           },
         });
       }
@@ -385,7 +539,7 @@ export function ConceptMapView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h1 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] tracking-tight">
-            Sem 1–7 Math → ML Learning Map
+            Sem 1–7 Math → ML Curriculum
           </h1>
           <p className="text-xs text-[var(--text-secondary)]">
             {CONCEPTS.length} connected concepts · {solidCount} mastered
@@ -397,7 +551,7 @@ export function ConceptMapView() {
             <button
               type="button"
               aria-expanded={studyPathOpen}
-              onClick={() => setStudyPathOpen((v) => !v)}
+              onClick={() => setStudyPathOpen(!studyPathOpen)}
               className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 ${
                 studyPathOpen
                   ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
@@ -622,7 +776,10 @@ export function ConceptMapView() {
                 {activeTabConcepts.map((c) => {
                   const deep = getDeepDiveForConcept(c);
                   const statusMeta = getStatusMeta(c.id);
-                  const lockState = getConceptLockState(c, CONCEPTS, progress, { isAdmin });
+                  const lockState = getConceptLockState(c, CONCEPTS, progress, {
+                    isAdmin,
+                    stageYear: preferences.year,
+                  });
 
                   if (lockState.locked) {
                     return (
@@ -800,31 +957,46 @@ export function ConceptMapView() {
                   >
                     Pillar
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setMapLayout('flowchart')}
+                    className={`px-2.5 py-1 rounded-md transition-colors duration-150 ${
+                      mapLayout === 'flowchart'
+                        ? 'bg-[var(--text-primary)] text-[var(--surface)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Flowchart
+                  </button>
                 </div>
 
-                <select
-                  aria-label="Filter graph by math pillar"
-                  value={pillarFilter}
-                  onChange={(e) => setPillarFilter(e.target.value)}
-                  className="h-7 px-2 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
-                >
-                  <option value="ALL">All pillars</option>
-                  {DOMAIN_ORDER.map((dom) => (
-                    <option key={dom} value={dom}>
-                      {dom}
-                    </option>
-                  ))}
-                </select>
+                {mapLayout !== 'flowchart' && (
+                  <>
+                    <select
+                      aria-label="Filter graph by math pillar"
+                      value={pillarFilter}
+                      onChange={(e) => setPillarFilter(e.target.value)}
+                      className="h-7 px-2 rounded-md border border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
+                    >
+                      <option value="ALL">All pillars</option>
+                      {DOMAIN_ORDER.map((dom) => (
+                        <option key={dom} value={dom}>
+                          {dom}
+                        </option>
+                      ))}
+                    </select>
 
-                <label className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={isolatePath}
-                    onChange={(e) => setIsolatePath(e.target.checked)}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>Isolate</span>
-                </label>
+                    <label className="inline-flex items-center gap-1.5 font-medium text-[var(--text-primary)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={isolatePath}
+                        onChange={(e) => setIsolatePath(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>Isolate</span>
+                    </label>
+                  </>
+                )}
               </div>
 
               <div className="flex items-center gap-3.5 text-[11px] text-[var(--text-secondary)]">
@@ -845,9 +1017,11 @@ export function ConceptMapView() {
 
             <div className="h-[520px] sm:h-[620px] w-full bg-[var(--canvas)]">
               <ReactFlow
+                key={`${mapLayout}-${mapLayout === 'flowchart' || isolatePath ? selectedId : 'all'}`}
                 nodes={rfNodes}
                 edges={rfEdges}
                 fitView
+                fitViewOptions={{ padding: 0.2 }}
                 onNodeClick={(_e, node) => {
                   if (CONCEPT_MAP[node.id]) setSelectedId(node.id);
                 }}
@@ -926,7 +1100,10 @@ export function ConceptMapView() {
             </div>
 
             {(() => {
-              const selLock = getConceptLockState(selectedConcept, CONCEPTS, progress, { isAdmin });
+              const selLock = getConceptLockState(selectedConcept, CONCEPTS, progress, {
+                isAdmin,
+                stageYear: preferences.year,
+              });
               if (selLock.locked) {
                 return (
                   <div className="space-y-2">
