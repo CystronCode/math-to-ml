@@ -18,8 +18,13 @@ import { callRawJsonCompletion, runAgenticTurn } from '@/lib/llmProvider';
 import { clampSimParams, SIMULATION_SPECS } from '@/lib/simulations';
 import { slugifyTopic } from '@/lib/slug';
 import { getVerifiedServerUser } from '@/lib/supabase/server';
+import {
+  buildBroadQuestionReplies,
+  isBroadTutorQuery,
+  sanitizeQuickReplies,
+} from '@/lib/tutorReplies';
 import { explainRequestSchema, tutorProposedActionSchema } from '@/lib/validation';
-import type { BridgeCard, Concept, TutorProposedAction } from '@/lib/types';
+import type { BridgeCard, Concept, TutorProposedAction, TutorQuickReply } from '@/lib/types';
 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS_USER = 22;
@@ -67,20 +72,15 @@ function findRelatedConceptIds(topic: string): string[] {
 }
 
 function isBroadQuestion(question: string): boolean {
-  const q = question.trim().toLowerCase();
-  const words = q.split(/\s+/).filter(Boolean);
-  if (words.length > 8) return false;
-  return /^(i\s+don'?t\s+(get|understand)|help\s*me|where\s+to\s+start|how\s+to\s+start|explain\s+[a-z\s]{2,20}|confus(ed|ing)|stuck)\b/.test(
-    q
-  );
+  return isBroadTutorQuery(question);
 }
 
 function buildShortSocraticQuestion(question: string, conceptTitle?: string): string {
-  const topic = conceptTitle || 'your study plan';
+  const topic = conceptTitle || 'your study path';
   if (question.toLowerCase().includes('start')) {
-    return `Should I curate a 4-step study track for you, or start with a daily-life analogy for ${topic}?`;
+    return `Let's calibrate quickly — choose a direction below to start ${topic}:`;
   }
-  return `For ${topic}, are you stuck on the plain-English intuition, the math symbols, or the NumPy shapes?`;
+  return `Which part of ${topic} should we tackle first? Pick a direction below:`;
 }
 
 function sanitizeProposedActions(
@@ -293,7 +293,7 @@ function buildLocalTutorFallback(
   concept: Concept,
   question: string,
   mode: 'intuition' | 'balanced' | 'exam'
-): { answer: string; actions: TutorProposedAction[] } {
+): { answer: string; actions: TutorProposedAction[]; quickReplies: TutorQuickReply[] } {
   const q = question.toLowerCase();
   const symbols = getSymbolsForConcept(concept);
   const practice = getPracticeForConcept(concept);
@@ -321,12 +321,12 @@ function buildLocalTutorFallback(
   }
 
   let body = '';
-  if (q.includes('symbol') || q.includes('mean') || q.includes('notation')) {
+  if (q.includes('symbol') || q.includes('mean') || q.includes('notation') || q.includes('variable')) {
     const symLines = symbols
-      .slice(0, 3)
-      .map((s) => `- $${s.symbol}$ (**${s.name}**): ${s.layman}`)
+      .slice(0, 4)
+      .map((s) => `- $${s.symbol}$ (**${s.name}**): *Means:* ${s.meaning ?? s.layman} *Represents:* ${s.represents ?? s.layman}`)
       .join('\n');
-    body = `Key symbols in **${concept.title}**:\n${symLines}\n\nGoverning form: $${concept.mathLatex}$`;
+    body = `Variables in **${concept.title}**:\n${symLines}\n\nGoverning form: $${concept.mathLatex}$`;
   } else if (q.includes('code') || q.includes('numpy') || q.includes('python') || q.includes('shape')) {
     body = `**Behind the code:** ${concept.libraryShortcut?.hides ?? concept.codeNotes}\n\nML equation: $${concept.mlLatex}$`;
   } else if (q.includes('hint') || q.includes('practice') || q.includes('mission')) {
@@ -335,7 +335,11 @@ function buildLocalTutorFallback(
     body = `${concept.explanations[mode]}\n\n**Where ML uses it:** ${concept.whereUsed ?? concept.summary}\n\nEquation: $${concept.mlLatex}$`;
   }
 
-  return { answer: body, actions };
+  const quickReplies = isBroadTutorQuery(question)
+    ? buildBroadQuestionReplies({ intent: 'tutor', question, concept })
+    : [];
+
+  return { answer: body, actions, quickReplies };
 }
 
 function buildLocalBridgeCard(topic: string): BridgeCard {
@@ -484,15 +488,27 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Socratic <30-word check for very broad initial prompts
+  // Socratic <30-word check for very broad initial prompts — ALWAYS embeds guided choice buttons in the AI reply
   if (isBroadQuestion(safeQuestion) && (history ?? []).length === 0) {
+    const quickReplies = buildBroadQuestionReplies({
+      intent,
+      question: safeQuestion,
+      concept,
+      weakRoots: weakRoots ?? userContext?.weakRoots,
+      year: userContext?.year,
+    });
+    const broadActions =
+      intent === 'advisor' || !concept
+        ? buildLocalAdvisorFallback(safeQuestion, userContext).actions.slice(0, 1)
+        : [];
     return NextResponse.json(
       {
         answer: sanitizeTutorAnswer(buildShortSocraticQuestion(safeQuestion, concept?.title), {
           enforceUnder30Words: true,
         }),
-        actions: [],
-        toolTrace: ['Detected broad prompt → asked <30-word clarifying question'],
+        actions: broadActions,
+        quickReplies,
+        toolTrace: ['Detected broad prompt → embedded guided choice buttons inside AI reply'],
         fallbackUsed: false,
         requestId,
       },
@@ -525,6 +541,10 @@ ${styleDigest} ${simDigest} ${weakDigest}
 Return ONLY valid JSON:
 {
   "answer": "Clear markdown + KaTeX ($...$ inline, $$...$$ block, use \\\\begin{aligned} never \\\\begin{align}) under 200 words, including concrete intuition or code help",
+  "quickReplies": [
+    // ONLY when the user's question is broad/open-ended or invites choosing a next direction, provide 2 to 3 concise follow-up reply options rendered inside the AI message bubble (otherwise []):
+    // {"id":"q1","label":"<= 4 words","prompt":"Exact follow-up question sent when clicked"}
+  ],
   "actions": [
     // 0 to 2 actionable workspace mutations the student can click to apply:
     // {"id":"a1","type":"curate_study_track","label":"Activate Track: ...","reason":"...","goalTitle":"...","conceptIds":["id1","id2"],"customTopics":[]}
@@ -552,10 +572,25 @@ Return ONLY valid JSON:
 
   if (turn.ok) {
     const actions = sanitizeProposedActions(turn.rawActions, concept);
+    let quickReplies = sanitizeQuickReplies(turn.rawQuickReplies);
+    if (
+      quickReplies.length === 0 &&
+      actions.length === 0 &&
+      isBroadQuestion(safeQuestion)
+    ) {
+      quickReplies = buildBroadQuestionReplies({
+        intent,
+        question: safeQuestion,
+        concept,
+        weakRoots: weakRoots ?? userContext?.weakRoots,
+        year: userContext?.year,
+      });
+    }
     return NextResponse.json(
       {
         answer: turn.answer,
         actions,
+        quickReplies,
         memoryHint: turn.memoryHint,
         toolTrace: turn.toolTrace,
         model: turn.model,
@@ -567,16 +602,38 @@ Return ONLY valid JSON:
     );
   }
 
-  // Honest fallback with full graph-curated actions + upstream diagnostic message
-  const fb =
-    intent === 'advisor' || !concept
-      ? buildLocalAdvisorFallback(safeQuestion, userContext)
-      : buildLocalTutorFallback(concept, safeQuestion, mode);
+  // Honest fallback with full graph-curated actions & broad reply buttons
+  if (intent === 'advisor' || !concept) {
+    const fb = buildLocalAdvisorFallback(safeQuestion, userContext);
+    const quickReplies =
+      fb.actions.length === 0 || isBroadQuestion(safeQuestion)
+        ? buildBroadQuestionReplies({
+            intent: 'advisor',
+            question: safeQuestion,
+            weakRoots: weakRoots ?? userContext?.weakRoots,
+            year: userContext?.year,
+          })
+        : [];
+    return NextResponse.json(
+      {
+        answer: fb.answer,
+        actions: fb.actions,
+        quickReplies,
+        toolTrace: turn.toolTrace,
+        fallbackUsed: true,
+        diagnostic: turn.provider !== 'none' ? turn.diagnostic : null,
+        requestId,
+      },
+      { headers }
+    );
+  }
 
+  const fb = buildLocalTutorFallback(concept, safeQuestion, mode);
   return NextResponse.json(
     {
       answer: fb.answer,
       actions: fb.actions,
+      quickReplies: fb.quickReplies,
       toolTrace: turn.toolTrace,
       fallbackUsed: true,
       diagnostic: turn.provider !== 'none' ? turn.diagnostic : null,

@@ -188,6 +188,12 @@ export const generatedConceptPayloadSchema = z.object({
     .optional(),
 });
 
+export const tutorQuickReplySchema = z.object({
+  id: z.string().min(1).max(48),
+  label: z.string().min(1).max(48),
+  prompt: z.string().min(2).max(240),
+});
+
 export const tutorProposedActionSchema = z.discriminatedUnion('type', [
   z.object({
     id: z.string().min(1).max(48),

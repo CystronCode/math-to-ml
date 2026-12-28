@@ -3,9 +3,10 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Eye, EyeOff } from 'lucide-react';
 import type { Concept } from '@/lib/types';
-import { getCodeLinesForBlock } from '@/data/concepts';
+import { getCodeLinesForBlock, getSymbolsForConcept } from '@/data/concepts';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 import { MathRichText } from '@/components/MathRichText';
+import { VariableInspectorStrip } from '@/components/VariableInspectorStrip';
 
 interface EquationCodeXRayProps {
   concept: Concept;
@@ -42,6 +43,7 @@ export function EquationCodeXRay({
   const [copied, setCopied] = useState(false);
 
   const codeLines = useMemo(() => concept.code.split('\n'), [concept.code]);
+  const symbols = useMemo(() => getSymbolsForConcept(concept), [concept]);
 
   const highlightedLineSet = useMemo(() => {
     const nums = getCodeLinesForBlock(concept, activeIdx);
@@ -123,8 +125,11 @@ export function EquationCodeXRay({
             </div>
 
             {showFormal ? (
-              <div className="rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] p-3 text-xs">
-                <KaTeXFormula latex={concept.mlLatex} displayMode={true} />
+              <div className="space-y-2.5">
+                <div className="rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] p-3 text-xs">
+                  <KaTeXFormula latex={concept.mlLatex} displayMode={true} />
+                </div>
+                <VariableInspectorStrip symbols={symbols} compact />
               </div>
             ) : (
               <div className="rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] p-3 text-xs text-[var(--text-secondary)] leading-relaxed">

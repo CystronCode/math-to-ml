@@ -406,6 +406,7 @@ export async function runAgenticTurn(opts: {
       ok: true;
       answer: string;
       rawActions: unknown;
+      rawQuickReplies: unknown;
       memoryHint: string | null;
       toolTrace: string[];
       provider: AIProviderKind;
@@ -539,6 +540,7 @@ export async function runAgenticTurn(opts: {
           ok: true,
           answer,
           rawActions: obj?.actions,
+          rawQuickReplies: obj?.quickReplies,
           memoryHint,
           toolTrace,
           provider: primary.provider,
@@ -588,6 +590,7 @@ export async function runAgenticTurn(opts: {
     ok: true,
     answer,
     rawActions: jsonOut.obj.actions,
+    rawQuickReplies: jsonOut.obj.quickReplies,
     memoryHint,
     toolTrace,
     provider: jsonOut.provider,

@@ -412,21 +412,26 @@ Return ONLY valid JSON matching:
   }
 
   if (supabase && user) {
-    await supabase.from('concepts').upsert(
-      {
-        id: slug,
-        source: 'ai_generated',
-        status: 'draft',
-        created_by: user.id,
-        sem: finalConcept.sem,
-        domain: finalConcept.domain,
-        title: finalConcept.title,
-        summary: finalConcept.summary,
-        payload: finalConcept,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'id' }
-    );
+    const conceptRow = {
+      id: slug,
+      source: 'ai_generated',
+      status: 'draft',
+      created_by: user.id,
+      sem: finalConcept.sem,
+      domain: finalConcept.domain,
+      title: finalConcept.title,
+      summary: finalConcept.summary,
+      payload: finalConcept,
+      updated_at: new Date().toISOString(),
+    };
+    const { error: upsertErr } = await supabase
+      .from('concepts')
+      .upsert(conceptRow, { onConflict: 'id' });
+    if (upsertErr) {
+      await supabase
+        .from('concepts')
+        .upsert(conceptRow, { onConflict: 'id', ignoreDuplicates: true });
+    }
   }
 
   return NextResponse.json({

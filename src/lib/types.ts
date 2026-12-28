@@ -99,6 +99,14 @@ export interface SymbolMeaning {
   symbol: string;
   name: string;
   layman: string;
+  /** Exact mathematical meaning of this variable/operator inside the equation */
+  meaning?: string;
+  /** Concrete ML representation, physical role, and behavior in neural/statistical models */
+  represents?: string;
+  /** Typical tensor shape or mathematical domain (e.g. "shape: (d_out, d_in)", "scalar ∈ (0, 1)") */
+  shapeHint?: string;
+  /** Whether the symbol appears primarily in the pure math formula, ML formula, or both */
+  equationSide?: 'math' | 'ml' | 'both';
 }
 
 export type ResourceType = 'Book' | 'Video' | 'Paper' | 'Docs' | 'Interactive';
@@ -377,11 +385,19 @@ export interface UserLearningContext {
   activeTrackGoal?: string | null;
 }
 
+export interface TutorQuickReply {
+  id: string;
+  label: string;
+  prompt: string;
+}
+
 export interface TutorMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   actions?: TutorProposedAction[];
+  /** Contextual follow-up choice pills embedded directly in the AI reply (e.g. for broad questions) */
+  quickReplies?: TutorQuickReply[];
   appliedActionIds?: string[];
   toolTrace?: string[];
   diagnostic?: string | null;

@@ -2,6 +2,7 @@ import type { Concept, PracticeDrill, QuizQuestion, SymbolMeaning } from '@/lib/
 import { CONCEPT_DEEP_DIVES } from '@/data/conceptDeepGuides';
 import { CONCEPT_ENRICHMENT } from '@/data/conceptEnrichment';
 import { CONCEPT_RESOURCES } from '@/data/conceptResources';
+import { CONCEPT_VARIABLES, deriveFallbackSymbolsFromLatex } from '@/data/conceptVariables';
 import { SEM7_CONCEPTS } from '@/data/sem7Concepts';
 
 const BASE_RAW_CONCEPTS: Array<Omit<Concept, "track">> = [
@@ -2053,39 +2054,10 @@ export function getQuizForConcept(concept: Concept): QuizQuestion[] {
   return combined.slice(0, 5);
 }
 
-const SYMBOL_BANK: Array<{ match: RegExp; symbol: string; name: string; layman: string }> = [
-  { match: /\\nabla/, symbol: '\\nabla', name: 'Gradient (Nabla)', layman: 'Vector pointing in the steepest uphill direction of a loss surface.' },
-  { match: /\\sum|\\Sigma/, symbol: '\\Sigma', name: 'Summation / Covariance', layman: 'Add terms across indices, or represent the feature covariance matrix in PCA.' },
-  { match: /\\lambda/, symbol: '\\lambda', name: 'Lambda (Eigenvalue / Penalty)', layman: 'Stretch factor along an invariant direction, or constraint penalty weight.' },
-  { match: /\\eta/, symbol: '\\eta', name: 'Learning Rate (Eta)', layman: 'Step size — how large a stride you take downhill on each optimizer update.' },
-  { match: /\\odot/, symbol: '\\odot', name: 'Hadamard Product', layman: 'Multiply two arrays element-by-element at matching positions.' },
-  { match: /\\theta/, symbol: '\\theta', name: 'Theta (Parameters)', layman: 'All learnable weights and biases inside your model.' },
-  { match: /\\sigma/, symbol: '\\sigma', name: 'Sigma (Sigmoid / Std Dev)', layman: 'Squashes numbers into (0, 1), or measures spread around the mean.' },
-  { match: /\\partial/, symbol: '\\partial', name: 'Partial Derivative', layman: 'Sensitivity of output when you nudge one input while holding all others fixed.' },
-  { match: /\\\|/, symbol: '\\|x\\|_2', name: 'Euclidean Norm', layman: 'Straight-line geometric magnitude or length of a vector.' },
-  { match: /\\epsilon|\\varepsilon/, symbol: '\\varepsilon', name: 'Epsilon (Noise / Guard)', layman: 'Unit Gaussian noise sample, or tiny numerical offset preventing divide-by-zero.' },
-  { match: /\\mathbb\{E\}|\\E/, symbol: '\\mathbb{E}[\\cdot]', name: 'Expectation', layman: 'Long-run average weighted by probability.' },
-  { match: /D_\{\\text\{KL\}\}|D_\{KL\}/, symbol: 'D_{\\text{KL}}', name: 'KL Divergence', layman: 'Extra surprise when your model distribution q differs from target distribution p.' },
-  { match: /\\gamma/, symbol: '\\gamma', name: 'Discount Factor (Gamma)', layman: 'Weights how much future rewards matter compared to immediate rewards.' },
-  { match: /\\phi/, symbol: '\\phi_i', name: 'Attribution (Phi)', layman: 'Credit assigned to feature i for moving the prediction from baseline.' },
-];
-
 export function getSymbolsForConcept(concept: Concept): SymbolMeaning[] {
-  if (concept.symbols?.length) return concept.symbols;
-  const hay = `${concept.mathLatex} ${concept.mlLatex}`;
-  const found: SymbolMeaning[] = [];
-  for (const item of SYMBOL_BANK) {
-    if (item.match.test(hay)) {
-      found.push({ symbol: item.symbol, name: item.name, layman: item.layman });
-    }
-  }
-  if (found.length === 0) {
-    found.push(
-      { symbol: 'W, X', name: 'Matrices', layman: 'Grids of numbers storing weights (W) and batched inputs (X).' },
-      { symbol: 'A^\\top', name: 'Transpose', layman: 'Flips rows and columns so matrix dimensions align.' }
-    );
-  }
-  return found.slice(0, 5);
+  const curated = CONCEPT_VARIABLES[concept.id];
+  if (curated && curated.length > 0) return curated;
+  return deriveFallbackSymbolsFromLatex(concept.mathLatex, concept.mlLatex, concept.symbols);
 }
 
 export function getPracticeForConcept(concept: Concept): PracticeDrill {

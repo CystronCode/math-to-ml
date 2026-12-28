@@ -93,3 +93,38 @@ In **Supabase Dashboard → Authentication → URL Configuration**:
 - **Redirect URLs:**
   - `http://localhost:3000/auth/callback`
   - `https://<your-domain>/auth/callback`
+
+---
+
+## 6. Quick Cloud Sync Patch (Fix `"Could not flag prerequisite in cloud storage."`)
+
+If you already deployed an older schema and saw `"Could not flag prerequisite in cloud storage."`, PostgREST `.upsert()` hit PostgreSQL RLS because `weak_prerequisites` lacked an `UPDATE` policy. You can either re-run all of [`supabase/schema.sql`](./supabase/schema.sql) or paste this targeted idempotent patch in **Supabase Dashboard → SQL Editor**:
+
+```sql
+drop policy if exists "Users can update own weak prerequisites" on public.weak_prerequisites;
+create policy "Users can update own weak prerequisites"
+  on public.weak_prerequisites for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update own mistakes" on public.learner_mistakes;
+create policy "Users can update own mistakes"
+  on public.learner_mistakes for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Admins and draft owners can update concepts" on public.concepts;
+create policy "Admins and draft owners can update concepts"
+  on public.concepts for update
+  to authenticated
+  using (
+    public.is_admin((select auth.uid()))
+    or (source = 'ai_generated' and status = 'draft' and (select auth.uid()) = created_by)
+  )
+  with check (
+    public.is_admin((select auth.uid()))
+    or (source = 'ai_generated' and status = 'draft' and (select auth.uid()) = created_by)
+  );
+```

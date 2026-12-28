@@ -10,6 +10,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { normalizeWeakRootCandidate } from '@/lib/labConfigurator';
 import {
   addLocalMistake,
   addLocalWeakPrerequisite,
@@ -274,9 +275,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     const [profRes, progRes, weakRes, noteRes, mistakeRes, caliberRes] = await Promise.all([
       supabase
         .from('profiles')
-        .select(
-          'display_name, semester, explanation_mode, persona, symbol_comfort, last_concept_id, setup_done, learner_memory, curated_track, role'
-        )
+        .select('*')
         .eq('id', userId)
         .maybeSingle(),
       supabase.from('concept_progress').select('concept_id, status').eq('user_id', userId),
@@ -506,10 +505,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         setDbCuratedTrack(track);
         const supabase = createSupabaseBrowserClient();
         if (supabase) {
-          await supabase
+          const { error } = await supabase
             .from('profiles')
             .update({ curated_track: track, updated_at: new Date().toISOString() })
             .eq('id', user.id);
+          if (error && error.code !== '42703') {
+            console.warn('Could not persist curated_track to cloud profile:', error.message);
+          }
         }
       }
     },
@@ -549,10 +551,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       setDbPreferences(next);
       const supabase = createSupabaseBrowserClient();
       if (!supabase) return;
+      const sem = Math.min(7, Math.max(1, next.semester));
       const { error } = await supabase.from('profiles').upsert({
         id: user.id,
         display_name: next.displayName,
-        semester: Math.min(7, Math.max(1, next.semester)),
+        semester: sem,
         explanation_mode: next.mode,
         persona: next.persona,
         symbol_comfort: next.symbolComfort,
@@ -561,6 +564,16 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         updated_at: new Date().toISOString(),
       });
       if (error) {
+        if (error.code === '42703') {
+          const retry = await supabase.from('profiles').upsert({
+            id: user.id,
+            display_name: next.displayName,
+            semester: sem,
+            explanation_mode: next.mode,
+            updated_at: new Date().toISOString(),
+          });
+          if (!retry.error) return;
+        }
         setDbPreferences(prev);
         setSyncError('Could not save preferences to your account. Check your connection and retry.');
       }
@@ -618,52 +631,55 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const flagWeakPrerequisite = useCallback(
     async (conceptId: string, rootId: string, sourceQuiz = 'Readiness Check') => {
+      const validRootId = normalizeWeakRootCandidate(conceptId, rootId);
+      if (!validRootId) return;
+
+      addLocalWeakPrerequisite(conceptId, validRootId, sourceQuiz);
       if (!user) {
-        addLocalWeakPrerequisite(conceptId, rootId, sourceQuiz);
         return;
       }
-      const prevWeak = dbWeakQueue;
+
       setDbWeakQueue((prev) => {
-        if (prev.some((w) => w.rootId === rootId && w.conceptId === conceptId)) return prev;
+        if (prev.some((w) => w.rootId === validRootId && w.conceptId === conceptId)) return prev;
         return [
           {
             conceptId,
-            rootId,
+            rootId: validRootId,
             sourceQuiz,
             createdAt: new Date().toISOString(),
           },
           ...prev,
         ];
       });
-      setDbProgress((prev) => (prev[rootId] ? prev : { ...prev, [rootId]: 'refresh' }));
+      setDbProgress((prev) => (prev[validRootId] ? prev : { ...prev, [validRootId]: 'refresh' }));
       const supabase = createSupabaseBrowserClient();
       if (!supabase) return;
+      // ignoreDuplicates: true executes INSERT ... ON CONFLICT DO NOTHING so flagging never fails if UPDATE RLS is missing
       const { error } = await supabase.from('weak_prerequisites').upsert(
         {
           user_id: user.id,
           concept_id: conceptId,
-          root_id: rootId,
+          root_id: validRootId,
           source_quiz: sourceQuiz,
         },
-        { onConflict: 'user_id,concept_id,root_id' }
+        { onConflict: 'user_id,concept_id,root_id', ignoreDuplicates: true }
       );
       if (error) {
-        setDbWeakQueue(prevWeak);
-        setSyncError('Could not flag prerequisite in cloud storage.');
+        console.warn('weak_prerequisites cloud sync failed; kept local queue:', error.message);
         return;
       }
-      if (!dbProgress[rootId]) {
+      if (!dbProgress[validRootId]) {
         await supabase.from('concept_progress').upsert(
           {
             user_id: user.id,
-            concept_id: rootId,
+            concept_id: validRootId,
             status: 'refresh',
           },
-          { onConflict: 'user_id,concept_id' }
+          { onConflict: 'user_id,concept_id', ignoreDuplicates: true }
         );
       }
     },
-    [user, dbProgress, dbWeakQueue]
+    [user, dbProgress]
   );
 
   const resolveWeakPrerequisite = useCallback(

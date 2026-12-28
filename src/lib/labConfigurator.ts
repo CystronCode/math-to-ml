@@ -83,6 +83,36 @@ function pickDiagnosticPreset(
 }
 
 /**
+ * Filters out invalid/empty or self-referential root IDs so a concept is never
+ * queued as its own weak prerequisite.
+ */
+export function normalizeWeakRootCandidate(conceptId: string, rootId: string): string | null {
+  const cleanConcept = conceptId.trim();
+  const cleanRoot = rootId.trim();
+  if (!cleanRoot || cleanRoot === cleanConcept) return null;
+  return cleanRoot;
+}
+
+/**
+ * Deduplicates missed upstream prerequisite root IDs across a completed diagnostic.
+ */
+export function collectUniqueMissedRootIds(
+  conceptId: string,
+  questions: QuizQuestion[],
+  answers: Record<number, number>
+): string[] {
+  const seen = new Set<string>();
+  questions.forEach((q, idx) => {
+    const chosen = answers[idx];
+    if (chosen !== undefined && chosen !== q.ans) {
+      const root = normalizeWeakRootCandidate(conceptId, q.rootId);
+      if (root) seen.add(root);
+    }
+  });
+  return Array.from(seen);
+}
+
+/**
  * Builds a deterministic LabSetupPlan from a student's 5-level diagnostic answers.
  * Zero LLM dependency required — runs instantaneously offline and online.
  */

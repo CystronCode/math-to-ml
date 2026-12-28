@@ -41,6 +41,10 @@ export const ALLOWED_RESOURCE_DOMAINS = new Set<string>([
   'karpathy.github.io',
   'stats.stackexchange.com',
   'docs.scipy.org',
+  'poloclub.github.io',
+  'pair.withgoogle.com',
+  'shap.readthedocs.io',
+  'captum.ai',
 ]);
 
 export function isAllowlistedHttpsUrl(raw: string): boolean {
@@ -121,6 +125,45 @@ export function rankResourcesForPlan(
     })
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .map((x) => x.r);
+}
+
+/**
+ * Picks focused resources tailored for a specific studio workspace tab so learners
+ * get immediate access without switching tabs:
+ * - 'visual': Interactive sims, visual explainers, intuition videos, and refresher roots (Tab 1)
+ * - 'code': Docs, NumPy/PyTorch/SciPy APIs, and implementation chapters (Tab 2)
+ * - 'theory': Proofs, textbooks, and arXiv papers (Tab 3 filter)
+ */
+export function filterResourcesForSection(
+  resources: ConceptResource[],
+  section: 'all' | 'visual' | 'code' | 'theory'
+): ConceptResource[] {
+  if (section === 'all') return resources;
+  if (section === 'visual') {
+    const matched = resources.filter(
+      (r) =>
+        r.type === 'Interactive' ||
+        r.type === 'Video' ||
+        r.tags?.includes('interactive') ||
+        r.tags?.includes('intuition') ||
+        r.tags?.includes('refresher')
+    );
+    return matched.length > 0 ? matched : resources.slice(0, 4);
+  }
+  if (section === 'code') {
+    const matched = resources.filter(
+      (r) => r.type === 'Docs' || r.tags?.includes('code')
+    );
+    return matched.length > 0 ? matched : resources.slice(0, 4);
+  }
+  const matched = resources.filter(
+    (r) =>
+      r.type === 'Paper' ||
+      r.type === 'Book' ||
+      r.tags?.includes('derivation') ||
+      r.tags?.includes('paper')
+  );
+  return matched.length > 0 ? matched : resources.slice(0, 4);
 }
 
 /**

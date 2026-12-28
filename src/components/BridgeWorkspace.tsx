@@ -32,7 +32,8 @@ import { getDeepDiveForConcept } from '@/data/conceptDeepGuides';
 import { getProofStepsForViz } from '@/data/proofSteps';
 import { inferConceptUnderstanding } from '@/lib/adaptiveUnderstanding';
 import { pinConceptToTrack, removeTrackStep } from '@/lib/curationEngine';
-import { rankResourcesForPlan } from '@/lib/resourceRanker';
+import { collectUniqueMissedRootIds } from '@/lib/labConfigurator';
+import { filterResourcesForSection, rankResourcesForPlan } from '@/lib/resourceRanker';
 import { getConceptLockState } from '@/lib/semesterLock';
 import { clampSimParams, getDefaultSimParams, getSimLabMission, SIMULATION_SPECS } from '@/lib/simulations';
 import { usePortal } from '@/components/PortalProvider';
@@ -43,8 +44,10 @@ import { AgenticTutorDrawer } from '@/components/AgenticTutorDrawer';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 import { MathRichText } from '@/components/MathRichText';
 import { PreLabCheckCard, type PreLabCheckResult } from '@/components/PreLabCheckCard';
+import { SectionResourcesStrip } from '@/components/SectionResourcesStrip';
 import { SemesterLockGate } from '@/components/SemesterLockGate';
 import { SpotTheBugCard } from '@/components/SpotTheBugCard';
+import { VariableInspectorStrip } from '@/components/VariableInspectorStrip';
 import { VisualProofScrubber } from '@/components/VisualProofScrubber';
 import { noteSchema } from '@/lib/validation';
 import { getDailyLifeExample } from '@/lib/masteryModel';
@@ -163,6 +166,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const [proofParamsCustom, setProofParamsCustom] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [pendingTutorPrompt, setPendingTutorPrompt] = useState<string | null>(null);
+  const [resourceFilter, setResourceFilter] = useState<'all' | 'visual' | 'code' | 'theory'>('all');
 
   const [hintsRevealed, setHintsRevealed] = useState(0);
   const [practiceInput, setPracticeInput] = useState('');
@@ -299,6 +303,19 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     });
   }, [concept.resources, currentPlan, resolvedMode]);
 
+  const visualResources = useMemo(
+    () => filterResourcesForSection(rankedResources, 'visual'),
+    [rankedResources]
+  );
+  const codeResources = useMemo(
+    () => filterResourcesForSection(rankedResources, 'code'),
+    [rankedResources]
+  );
+  const tab3Resources = useMemo(
+    () => filterResourcesForSection(rankedResources, resourceFilter),
+    [rankedResources, resourceFilter]
+  );
+
   const symbols = useMemo(() => getSymbolsForConcept(concept), [concept]);
   const practice = useMemo(() => getPracticeForConcept(concept), [concept]);
 
@@ -369,15 +386,20 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   async function handlePreLabComplete(result: PreLabCheckResult) {
     const { questions: qList, answers, score, total, setupPlan } = result;
 
-    // Flag missed prerequisite roots & log specific misconceptions
+    // Deduplicate missed upstream prerequisites so each root is flagged cleanly once
+    const uniqueMissedRoots = collectUniqueMissedRootIds(concept.id, qList, answers);
+    for (const rootId of uniqueMissedRoots) {
+      await flagWeakPrerequisite(concept.id, rootId, 'Pre-Lab Diagnostic');
+    }
+
+    // Record specific per-question misconceptions
     for (let i = 0; i < qList.length; i++) {
       const q = qList[i];
       const chosen = answers[i];
       if (chosen !== undefined && chosen !== q.ans) {
-        await flagWeakPrerequisite(concept.id, q.rootId, 'Pre-Lab Diagnostic');
         await recordMistake({
           conceptId: concept.id,
-          rootId: q.rootId,
+          rootId: q.rootId || concept.id,
           question: q.q,
           chosenOption: q.opts[chosen] ?? '',
           correctOption: q.opts[q.ans] ?? '',
@@ -736,6 +758,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     </div>
                   </div>
 
+                  {/* Interactive per-variable meaning & ML role inspector directly below equations */}
+                  <VariableInspectorStrip symbols={symbols} />
+
                   {/* Proof Stepper tucked cleanly on left so simulator sliders sit above the fold */}
                   {!concept.dynamicSim && proofSteps.length > 0 && (
                     <VisualProofScrubber
@@ -903,18 +928,29 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     {studySection === 'symbols' && (
                       <div className="divide-y divide-[var(--border-hairline)] text-xs">
                         {symbols.map((sym) => (
-                          <div
-                            key={sym.name}
-                            className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2"
-                          >
-                            <div className="flex items-center gap-2 font-medium text-[var(--text-primary)] shrink-0">
-                              <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
-                                <KaTeXFormula latex={sym.symbol} displayMode={false} />
-                              </span>
-                              <span>{sym.name}</span>
+                          <div key={sym.name} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+                                <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
+                                  <KaTeXFormula latex={sym.symbol} displayMode={false} />
+                                </span>
+                                <span>{sym.name}</span>
+                              </div>
+                              {sym.shapeHint && (
+                                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                                  {sym.shapeHint}
+                                </span>
+                              )}
                             </div>
-                            <p className="text-[var(--text-secondary)] sm:text-right leading-snug">
-                              {sym.layman}
+                            <p className="text-[var(--text-secondary)] leading-relaxed">
+                              <strong className="text-[var(--terra)] font-medium">Means:</strong>{' '}
+                              {sym.meaning ?? sym.layman}
+                            </p>
+                            <p className="text-[var(--text-primary)] leading-relaxed">
+                              <strong className="text-[var(--accent)] font-medium">
+                                Represents in ML:
+                              </strong>{' '}
+                              {sym.represents ?? sym.layman}
                             </p>
                           </div>
                         ))}
@@ -1026,6 +1062,16 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   )}
                 </div>
               </div>
+
+              <SectionResourcesStrip
+                title="Visual Guides & Intuitive Walkthroughs"
+                subtitle="Matched interactive explainers and videos for Connect & Simulate"
+                resources={visualResources}
+                onOpenAll={() => {
+                  setResourceFilter('all');
+                  setActiveTab(3);
+                }}
+              />
             </section>
           )}
 
@@ -1046,6 +1092,16 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   hideFormalMathDefault={hideFormalDefault}
                 />
               </div>
+
+              <SectionResourcesStrip
+                title="Implementation Docs & Code References"
+                subtitle="NumPy, PyTorch, and Scikit-learn documentation for this concept"
+                resources={codeResources}
+                onOpenAll={() => {
+                  setResourceFilter('code');
+                  setActiveTab(3);
+                }}
+              />
 
               {bugChallenge && (
                 <SpotTheBugCard
@@ -1179,7 +1235,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
             </section>
           )}
 
-          {/* TAB 3: LINEAGE & SOURCES */}
+          {/* TAB 3: LINEAGE & SOURCES (Resources FIRST, Roots & Lineage BELOW) */}
           {activeTab === 3 && (
             <section
               id="workspace-panel-3"
@@ -1187,6 +1243,82 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               aria-labelledby="workspace-tab-3"
               className="view-fade space-y-5"
             >
+              <div className="rounded-xl glass-panel p-5 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                      Resources &amp; Deep References ({tab3Resources.length})
+                    </h2>
+                    {currentPlan && (
+                      <span className="font-mono text-[10px] text-[var(--text-faint)]">
+                        Ranked for L{currentPlan.estimatedLevel} ({currentPlan.levelLabel})
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className="inline-flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
+                    role="group"
+                    aria-label="Filter resources by type"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'visual', label: 'Visual' },
+                        { id: 'code', label: 'Code' },
+                        { id: 'theory', label: 'Theory' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        aria-pressed={resourceFilter === f.id}
+                        onClick={() => setResourceFilter(f.id)}
+                        className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                          resourceFilter === f.id
+                            ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {tab3Resources.map((res) => (
+                    <a
+                      key={res.url + res.ref}
+                      href={isSafeHttpsUrl(res.url) ? res.url : '#'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 hover:border-[var(--accent-border)] transition-colors flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium text-[var(--accent)]">
+                            <span>{res.type}</span>
+                            {res.conceptRootId && (
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--terra-soft)] text-[var(--terra)] text-[9px]">
+                                Refresher
+                              </span>
+                            )}
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 text-[var(--text-faint)]" strokeWidth={1.75} />
+                        </div>
+                        <div className="text-xs font-semibold text-[var(--text-primary)]">
+                          {res.source}
+                        </div>
+                        <div className="text-xs text-[var(--text-secondary)]">{res.ref}</div>
+                        <p className="text-[11px] text-[var(--text-faint)] line-clamp-2 pt-0.5">
+                          {res.focus}
+                        </p>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="rounded-xl glass-panel p-5 space-y-3">
                   <h2 className="text-sm font-semibold text-[var(--terra)]">
@@ -1282,51 +1414,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       })}
                     </div>
                   )}
-                </div>
-              </div>
-
-              <div className="rounded-xl glass-panel p-5 space-y-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Resources &amp; Deep References ({rankedResources.length})
-                  </h2>
-                  {currentPlan && (
-                    <span className="font-mono text-[10px] text-[var(--text-faint)]">
-                      Ranked for L{currentPlan.estimatedLevel} ({currentPlan.levelLabel})
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {rankedResources.map((res) => (
-                    <a
-                      key={res.url + res.ref}
-                      href={isSafeHttpsUrl(res.url) ? res.url : '#'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 hover:border-[var(--accent-border)] transition-colors flex flex-col justify-between gap-2"
-                    >
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium text-[var(--accent)]">
-                            <span>{res.type}</span>
-                            {res.conceptRootId && (
-                              <span className="px-1.5 py-0.5 rounded bg-[var(--terra-soft)] text-[var(--terra)] text-[9px]">
-                                Refresher
-                              </span>
-                            )}
-                          </span>
-                          <ExternalLink className="w-3.5 h-3.5 text-[var(--text-faint)]" strokeWidth={1.75} />
-                        </div>
-                        <div className="text-xs font-semibold text-[var(--text-primary)]">
-                          {res.source}
-                        </div>
-                        <div className="text-xs text-[var(--text-secondary)]">{res.ref}</div>
-                        <p className="text-[11px] text-[var(--text-faint)] line-clamp-2 pt-0.5">
-                          {res.focus}
-                        </p>
-                      </div>
-                    </a>
-                  ))}
                 </div>
               </div>
             </section>
