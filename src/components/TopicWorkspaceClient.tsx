@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { Check, Loader2, Plus, RefreshCw } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Check, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { BridgeWorkspace } from '@/components/BridgeWorkspace';
 import { pinConceptToTrack } from '@/lib/curationEngine';
 import { usePortal } from '@/components/PortalProvider';
@@ -38,15 +39,38 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
   );
   const [diagnostic, setDiagnostic] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stageIndex, setStageIndex] = useState(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadingStages = [
+    'Mapping mathematical intuition & daily-life analogy…',
+    'Deriving governing KaTeX equations & notation…',
+    'Writing synchronized NumPy implementation & plot…',
+  ];
+
+  useEffect(() => {
+    if (!loading) {
+      setStageIndex(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setStageIndex((prev) => (prev + 1) % loadingStages.length);
+    }, 2800);
+    return () => clearInterval(id);
+  }, [loading, loadingStages.length]);
 
   const generateWorkspace = useCallback(
     async (focus: 'balanced' | 'intuition' | 'code' | 'derivation', forceRegenerate: boolean) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       setLoading(true);
       setError(null);
       try {
         const res = await fetch('/api/topics/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             topic: titleFromSlug(slug) || slug,
             customFocus: focus,
@@ -121,10 +145,20 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
 
   if (loading && !concept) {
     return (
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-8 space-y-4">
-        <div className="inline-flex items-center gap-2 text-xs font-mono text-[var(--accent)]">
-          <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
-          <span>Assembling dynamic Math → AI workspace…</span>
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-8 space-y-5">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="inline-flex items-center gap-2 text-xs font-mono text-[var(--accent)]">
+            <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
+            <span>{loadingStages[stageIndex]}</span>
+          </div>
+          <Link
+            href="/map"
+            onClick={() => abortRef.current?.abort()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+          >
+            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Cancel &amp; Back to Map</span>
+          </Link>
         </div>
         <h1 className="text-2xl font-medium text-[var(--text-primary)]">
           {titleFromSlug(slug)}

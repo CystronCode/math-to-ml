@@ -332,12 +332,58 @@ input[type="range"] {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
 }
+.masked-edges-x {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+}
 .no-scrollbar {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Cystron Motion Utilities (GPU-Composited) */
+.skeleton-shimmer {
+  animation: skeletonPulse 1.6s var(--ease-standard) infinite;
+}
+@keyframes skeletonPulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.pulse-confirm {
+  animation: pulseConfirm 240ms var(--ease-standard);
+}
+@keyframes pulseConfirm {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.popover-enter {
+  animation: popoverEnter 220ms var(--ease-standard);
+}
+@keyframes popoverEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 /* React Flow Glass Overrides */

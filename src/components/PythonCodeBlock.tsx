@@ -90,7 +90,9 @@ export function PythonCodeBlock({ code }: { code: string }) {
           type="button"
           onClick={handleCopy}
           aria-label="Copy Python code"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition active:scale-95 ${
+            copied ? 'pulse-confirm' : ''
+          }`}
         >
           {copied ? (
             <>

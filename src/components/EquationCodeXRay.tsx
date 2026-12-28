@@ -189,7 +189,9 @@ export function EquationCodeXRay({
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-xs font-medium text-[var(--code-ink)] transition-colors duration-150"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-white/15 text-xs font-medium text-[var(--code-ink)] transition-colors duration-150 active:scale-95 ${
+                copied ? 'pulse-confirm' : ''
+              }`}
             >
               {copied ? (
                 <Check className="w-3.5 h-3.5 text-[#67B89B]" strokeWidth={1.75} />

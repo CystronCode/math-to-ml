@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { getConceptByIdOrSlug } from '@/lib/curriculum';
+import { getConceptByIdOrSlug } from '@/lib/curriculumServer';
 import { TopicWorkspaceClient } from '@/components/TopicWorkspaceClient';
 
 export default async function DynamicTopicPage({
@@ -15,7 +15,7 @@ export default async function DynamicTopicPage({
       fallback={
         <div
           aria-busy="true"
-          className="h-[520px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6"
+          className="h-[520px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-6 skeleton-shimmer"
         />
       }
     >

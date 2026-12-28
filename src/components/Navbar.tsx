@@ -77,7 +77,7 @@ export function Navbar() {
 
   if (isAuthPage) return null;
 
-  const isMapActive = pathname === '/' || pathname.startsWith('/map') || isConceptPage;
+  const isMapActive = pathname === '/' || pathname.startsWith('/map');
   const isSemesterActive = pathname.startsWith('/my-semester');
 
   const stageLabel =
