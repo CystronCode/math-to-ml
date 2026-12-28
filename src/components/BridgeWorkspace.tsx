@@ -390,7 +390,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           <div
             role="tablist"
             aria-label="Workspace sections"
-            className="flex items-center gap-1 p-1 rounded-xl glass-pill overflow-x-auto no-scrollbar"
+            className="flex items-center gap-1 p-1 rounded-xl glass-pill overflow-x-auto no-scrollbar masked-edges-x max-w-full"
           >
             {(
               [

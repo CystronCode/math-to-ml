@@ -8,7 +8,6 @@ import {
   Bookmark,
   GitFork,
   ListChecks,
-  Monitor,
   Moon,
   Search,
   SlidersHorizontal,
@@ -306,17 +305,6 @@ export function CommandPalette() {
             >
               <Moon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
               <span>Theme: Deep Space Dark Glass</span>
-            </Command.Item>
-            <Command.Item
-              value="theme-system"
-              onSelect={() => {
-                setTheme('system');
-                close();
-              }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
-            >
-              <Monitor className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Theme: Match system</span>
             </Command.Item>
           </Command.Group>
         </Command.List>

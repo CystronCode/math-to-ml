@@ -630,7 +630,7 @@ export function ConceptMapView() {
               </div>
             </div>
 
-            <div className="h-[560px] w-full bg-[var(--canvas)]/60">
+            <div className="h-[400px] sm:h-[560px] w-full bg-[var(--canvas)]/60">
               <ReactFlow
                 nodes={rfNodes}
                 edges={rfEdges}

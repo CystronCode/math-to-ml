@@ -8,7 +8,6 @@ import {
   LogIn,
   LogOut,
   Menu,
-  Monitor,
   Moon,
   Search,
   SlidersHorizontal,
@@ -36,7 +35,7 @@ export function Navbar() {
   const {
     user,
     status,
-    theme,
+    resolvedTheme,
     setTheme,
     preferences,
     weakQueue,
@@ -92,10 +91,8 @@ export function Navbar() {
   const displayName = user?.displayName || preferences.displayName || 'ML Learner';
   const displaySub = user?.email || 'Guest mode (saved locally)';
 
-  const cycleTheme = () => {
-    const order = ['light', 'dark', 'system'] as const;
-    const next = order[(order.indexOf(theme) + 1) % order.length];
-    setTheme(next);
+  const toggleTheme = () => {
+    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
   };
 
   const toggleAdvisor = () => {
@@ -104,7 +101,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 glass-panel border-x-0 border-t-0 print:hidden">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div className="max-w-[1280px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
@@ -178,7 +175,7 @@ export function Navbar() {
         </nav>
 
         {/* Right Utility Strip: Cmd+K Search, Docked AI Advisor, 1-Click Stage Pill, Theme, Account */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setCmdkOpen(true)}
@@ -206,17 +203,15 @@ export function Navbar() {
 
           <button
             type="button"
-            onClick={cycleTheme}
-            aria-label={`Switch theme (current: ${theme})`}
-            title={`Theme: ${theme} (click to switch)`}
+            onClick={toggleTheme}
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             className="inline-flex items-center justify-center w-9 h-9 rounded-xl glass-pill hover:border-[var(--accent-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
-            {theme === 'dark' ? (
+            {resolvedTheme === 'dark' ? (
               <Moon className="w-4 h-4" strokeWidth={1.75} />
-            ) : theme === 'light' ? (
-              <Sun className="w-4 h-4" strokeWidth={1.75} />
             ) : (
-              <Monitor className="w-4 h-4" strokeWidth={1.75} />
+              <Sun className="w-4 h-4" strokeWidth={1.75} />
             )}
           </button>
 
