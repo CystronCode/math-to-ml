@@ -126,9 +126,11 @@ export function Navbar() {
             onClick={() => setMobileNavOpen(false)}
             className="flex items-center gap-2.5 shrink-0 text-left group"
           >
-            <div className="w-8 h-8 rounded-xl tactile-cta font-mono text-xs font-semibold flex items-center justify-center tracking-tight">
-              M→
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Math → AI logo"
+              className="w-8 h-8 rounded-xl object-cover border border-[var(--border-hairline)] shadow-xs"
+            />
             <div className="leading-tight hidden sm:block">
               <div className="font-display text-base font-semibold text-[var(--text-primary)] leading-none">
                 Math → AI

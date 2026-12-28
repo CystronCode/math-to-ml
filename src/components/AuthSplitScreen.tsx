@@ -238,9 +238,11 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
       <div className="flex flex-col justify-between bg-[var(--surface)] lg:border-r border-[var(--border-hairline)] px-6 sm:px-8 py-8 min-h-dvh">
         <div className="flex items-center justify-between max-w-[432px] w-full mx-auto">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-[6px] bg-[var(--text-primary)] text-[var(--canvas)] font-mono text-xs font-medium flex items-center justify-center tracking-tight">
-              M→
-            </div>
+            <img
+              src="/logo.jpg"
+              alt="Math → AI logo"
+              className="w-8 h-8 rounded-lg object-cover border border-[var(--border-hairline)]"
+            />
             <span className="font-display text-lg font-medium text-[var(--text-primary)]">
               Math → AI
             </span>
