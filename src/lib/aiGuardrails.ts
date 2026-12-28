@@ -153,14 +153,38 @@ export function evaluateInputGuardrails(rawInput: string, maxLen = 800): InputGu
 /**
  * Recovers LaTeX commands corrupted into JSON control characters when an LLM
  * writes single-backslash \frac, \theta, \text, \tanh, \times, \to, \top,
- * \beta, \begin, \bar, \right, \rho inside a JSON string.
+ * \beta, \begin, \bar, \right, \rho, \nabla inside a JSON string.
  */
 export function repairCorruptedLatexControls(text: string): string {
   return text
     .replace(/\f(rac|orall|lat)/g, '\\f$1')
     .replace(/\t(heta|anh|ext|imes|o\b|op\b|au|riangle|ilde|frac)/g, '\\t$1')
     .replace(/\x08(eta|egin|ar|oldsymbol|inom|ig|igl|igr|iggl|iggr|f\b)/g, '\\b$1')
-    .replace(/\r(ight|ho|angle|ceil|floor|m\b|eal)/g, '\\r$1');
+    .replace(/\r(ight|ho|angle|ceil|floor|m\b|eal)/g, '\\r$1')
+    .replace(/\n(abla|eq\b|ot\b|eg\b|orm\b|u\b|atural)/g, '\\n$1');
+}
+
+/**
+ * Repairs math formulas where backslashes were stripped (e.g. "nablaf(x)",
+ * "mathbfw_{t+1}", "eta") — call ONLY on math expressions, never English prose.
+ */
+export function repairStrippedLatexCommands(expr: string): string {
+  let out = expr
+    // Fix fused commands like "nablaf(" -> "\nabla f(" and "mathbfw" -> "\mathbf{w}"
+    .replace(/(?<![\\a-zA-Z])nabla([a-zA-Z])(?=[\s_(]|$)/g, '\\nabla $1')
+    .replace(/(?<![\\a-zA-Z])nabla(?![a-zA-Z])/g, '\\nabla')
+    .replace(/(?<![\\a-zA-Z])mathbf([a-zA-Z])(?![a-zA-Z])/g, '\\mathbf{$1}')
+    .replace(/(?<![\\a-zA-Z])(mathbf|mathbb|mathcal|mathrm|operatorname|text|sqrt|frac)(?=\{)/g, '\\$1')
+    .replace(
+      /(?<![\\a-zA-Z])(partial|sum|prod|int|cdot|times|leq|geq|neq|approx|propto|infty|eta|theta|sigma|lambda|alpha|beta|gamma|delta|varepsilon|epsilon|mu|tau|phi|varphi|psi|omega|Sigma|Delta|Lambda|Omega|Phi|Psi|Theta)(?![a-zA-Z])/g,
+      '\\$1'
+    );
+
+  // Collapse stray line breaks inside single-line formulas (keep explicit \\ inside environments)
+  if (!/\\begin\{/.test(out)) {
+    out = out.replace(/\s*\n\s*/g, ' ').trim();
+  }
+  return out;
 }
 
 /**
@@ -170,7 +194,7 @@ export function repairCorruptedLatexControls(text: string): string {
 export function validateAndRepairLatex(rawLatex: string | undefined, fallbackLatex: string): string {
   if (!rawLatex || !rawLatex.trim()) return fallbackLatex;
 
-  let expr = repairCorruptedLatexControls(rawLatex)
+  let expr = repairStrippedLatexCommands(repairCorruptedLatexControls(rawLatex))
     .trim()
     .replace(/^\$\$+\s*/, '')
     .replace(/\s*\$\$+$/, '')

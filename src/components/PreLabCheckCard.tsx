@@ -19,6 +19,7 @@ import type {
   ConceptResource,
   LabSetupPlan,
   LearnerPersona,
+  LearningTrackLens,
   MasteryBelief,
   QuizQuestion,
 } from '@/lib/types';
@@ -36,6 +37,8 @@ interface PreLabCheckCardProps {
   questions: QuizQuestion[];
   loading?: boolean;
   source?: 'ai' | 'curated';
+  trackLens?: LearningTrackLens;
+  onTrackLensChange?: (lens: LearningTrackLens) => void;
   beliefs?: Record<string, MasteryBelief>;
   persona?: LearnerPersona;
   onComplete: (result: PreLabCheckResult) => void;
@@ -65,6 +68,8 @@ export function PreLabCheckCard({
   questions,
   loading = false,
   source = 'curated',
+  trackLens = 'math_for_ml',
+  onTrackLensChange,
   beliefs,
   persona,
   onComplete,
@@ -262,6 +267,35 @@ export function PreLabCheckCard({
             <span className="text-[var(--text-faint)] truncate">{levelMeta.desc}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {onTrackLensChange && (
+              <div
+                role="group"
+                aria-label="Quiz focus track"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
+              >
+                {(
+                  [
+                    { id: 'pure_math' as const, label: 'Math' },
+                    { id: 'math_for_ml' as const, label: 'Bridge' },
+                    { id: 'ml_code' as const, label: 'Code' },
+                  ] as const
+                ).map((lens) => (
+                  <button
+                    key={lens.id}
+                    type="button"
+                    aria-pressed={trackLens === lens.id}
+                    onClick={() => onTrackLensChange(lens.id)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                      trackLens === lens.id
+                        ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--accent-border)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                    }`}
+                  >
+                    {lens.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <span className="font-mono text-[11px] text-[var(--text-faint)]">
               {stepIdx + 1}/{total}
             </span>

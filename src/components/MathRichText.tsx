@@ -2,7 +2,10 @@
 
 import React, { useMemo } from 'react';
 import katex from 'katex';
-import { repairCorruptedLatexControls } from '@/lib/aiGuardrails';
+import {
+  repairCorruptedLatexControls,
+  repairStrippedLatexCommands,
+} from '@/lib/aiGuardrails';
 
 export const KATEX_MACROS: Record<string, string> = {
   '\\R': '\\mathbb{R}',
@@ -19,7 +22,9 @@ export function renderSafeKaTeX(
   rawLatex: string,
   displayMode: boolean
 ): { html: string; ok: boolean } {
-  const cleaned = repairCorruptedLatexControls(String(rawLatex ?? ''))
+  const cleaned = repairStrippedLatexCommands(
+    repairCorruptedLatexControls(String(rawLatex ?? ''))
+  )
     .trim()
     .replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
     .replace(/\\end\{align\*?\}/g, '\\end{aligned}');
@@ -136,6 +141,25 @@ function tokenizeMathAndCode(rawInput: string): Segment[] {
         segments.push({ kind: 'math', value: input.slice(i + 2, end), display: false });
         i = end + 2;
         continue;
+      }
+    }
+
+    // 4b. Bare LaTeX environments like \begin{aligned}...\end{aligned} without $$...$$
+    if (input.startsWith('\\begin{', i)) {
+      const envMatch = input
+        .slice(i)
+        .match(/^\\begin\{(aligned|align\*?|matrix|pmatrix|bmatrix|vmatrix|cases|gather|equation\*?)\}/);
+      if (envMatch) {
+        const envName = envMatch[1];
+        const endToken = `\\end{${envName}}`;
+        const endIdx = input.indexOf(endToken, i + envMatch[0].length);
+        if (endIdx !== -1) {
+          flushText();
+          const block = input.slice(i, endIdx + endToken.length);
+          segments.push({ kind: 'math', value: block, display: true });
+          i = endIdx + endToken.length;
+          continue;
+        }
       }
     }
 

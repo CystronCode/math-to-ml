@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluateInputGuardrails,
   repairCorruptedLatexControls,
+  repairStrippedLatexCommands,
   sanitizeContextStrings,
   sanitizeTutorAnswer,
   validateAndRepairLatex,
@@ -195,5 +196,16 @@ describe('Multi-Provider & Multi-Model Failover Chain', () => {
     const startMatch = matchConceptsFromGoalText('Where should I start based on my current progress?');
     expect(startMatch.customTopics).toEqual([]);
     expect(startMatch.targetIds.length).toBeGreaterThan(0);
+  });
+
+  it('recovers newline-corrupted \\nabla and stripped LaTeX commands like nablaf(x) and mathbfw_{t+1}', () => {
+    expect(repairCorruptedLatexControls('\nabla f(x)')).toBe('\\nabla f(x)');
+    expect(repairStrippedLatexCommands('nablaf(x)')).toBe('\\nabla f(x)');
+    expect(repairStrippedLatexCommands('mathbfw_{t+1} = mathbfw_t - eta nabla_{mathbfw} L(mathbfw_t)')).toBe(
+      '\\mathbf{w}_{t+1} = \\mathbf{w}_t - \\eta \\nabla_{\\mathbf{w}} L(\\mathbf{w}_t)'
+    );
+    expect(
+      validateAndRepairLatex('nablaf(x) = [\\frac{partial f}{partial x_1}]', 'fallback')
+    ).toBe('\\nabla f(x) = [\\frac{\\partial f}{\\partial x_1}]');
   });
 });

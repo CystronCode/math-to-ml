@@ -2,6 +2,8 @@ import type { DynamicSimSpec } from '@/lib/simSchemas';
 
 export type ExplanationMode = 'intuition' | 'balanced' | 'exam';
 
+export type LearningTrackLens = 'pure_math' | 'math_for_ml' | 'ml_code';
+
 export type LearnerPersona =
   | 'intuition_first'
   | 'builder'
@@ -413,6 +415,7 @@ export interface UserPreferences {
   mode: ExplanationMode;
   persona: LearnerPersona;
   symbolComfort: SymbolComfort;
+  trackLens?: LearningTrackLens;
   lastConceptId?: string | null;
   passwordSet?: boolean;
   setupDone: boolean;

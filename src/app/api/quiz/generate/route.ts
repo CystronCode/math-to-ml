@@ -7,10 +7,11 @@ import { sanitizeContextStrings, validateQuizQuestions } from '@/lib/aiGuardrail
 import { QUIZ_LEVEL_META } from '@/lib/labConfigurator';
 import { generateStructuredJson } from '@/lib/llmProvider';
 import { getDailyLifeExample } from '@/lib/masteryModel';
-import type { Concept, QuizQuestion, QuizRole } from '@/lib/types';
+import type { Concept, LearningTrackLens, QuizQuestion, QuizRole } from '@/lib/types';
 
 const quizReqSchema = z.object({
   conceptId: z.string().trim().min(1).max(64).optional(),
+  trackLens: z.enum(['pure_math', 'math_for_ml', 'ml_code']).default('math_for_ml'),
   weakRoots: z.array(z.string().max(64)).max(8).default([]),
   refreshConcepts: z.array(z.string().max(64)).max(8).default([]),
   recentMistakes: z.array(z.string().max(180)).max(6).default([]),
@@ -53,7 +54,11 @@ function buildOptionFeedback(opts: string[], ans: number, explain: string): stri
  *   L4 Applied    -> Spot-the-Bug / failure-mode / tensor-shape check
  *   L5 Mastery    -> formal derivation / classic pitfall / architecture tradeoff
  */
-function buildFiveLevelCuratedQuiz(target: Concept, attemptSeed: number): QuizQuestion[] {
+function buildFiveLevelCuratedQuiz(
+  target: Concept,
+  attemptSeed: number,
+  trackLens: LearningTrackLens = 'math_for_ml'
+): QuizQuestion[] {
   const preId = target.prereqs[attemptSeed % Math.max(1, target.prereqs.length)] ?? target.id;
   const pre = CONCEPT_MAP[preId] ?? target;
   const deep = getDeepDiveForConcept(target);
@@ -161,47 +166,70 @@ function buildFiveLevelCuratedQuiz(target: Concept, attemptSeed: number): QuizQu
         analogyFix: deep.ahaBridge,
       };
 
-  // L4: Applied / Failure Mode / Debugging (powered by real bugChallenge!)
-  const l4: QuizQuestion = bug
-    ? {
-        level: 4,
-        role: 'applied',
-        rootId: bug.rootId,
-        depth: 'code_debug',
-        q: `Debugging "${bug.title}": which line fix prevents the silent math/shape bug?`,
-        opts: [
-          bug.fixLine,
-          bug.codeLines[bug.bugLine - 1] ?? 'return np.zeros_like(x)',
-          'x = np.random.permutation(x)  # reshuffle inputs',
-          'loss = 0.0  # clamp output directly',
-        ].map((s) => (s.length > 180 ? s.slice(0, 177) + '…' : s)),
-        ans: 0,
-        explain: bug.fixExplanation,
-        optionFeedback: [
-          `Spot on — ${bug.fixExplanation}`,
-          `That is the buggy line! ${bug.probableAssumption}`,
-          'Permuting inputs breaks correspondence with labels/downstream layers.',
-          'Clamping loss to zero kills gradients instead of fixing the underlying math.',
-        ],
-        analogyFix: bug.hint,
-      }
-    : {
-        level: 4,
-        role: 'applied',
-        rootId: target.prereqs[0] ?? target.id,
-        depth: 'code_debug',
-        q: `What breaks first in production ML code without proper ${target.title} handling?`,
-        opts: [
-          target.whyUsed ?? deep.pitfall,
-          'Python switches all integers to strings automatically.',
-          'GPUs skip matrix multiplication and return exact test accuracy.',
-          'Training converges in zero steps with zero error.',
-        ],
-        ans: 0,
-        explain: deep.pitfall,
-        optionFeedback: buildOptionFeedback(['', '', '', ''], 0, deep.pitfall),
-        analogyFix: daily,
-      };
+  // L4: Applied / Failure Mode / Debugging (adapted to learner track lens!)
+  const l4: QuizQuestion =
+    trackLens === 'pure_math'
+      ? {
+          level: 4,
+          role: 'applied',
+          rootId: target.prereqs[0] ?? target.id,
+          depth: 'derivation',
+          q: `In pure mathematics, which condition must hold when applying $${target.mathLatex}$?`,
+          opts: [
+            deep.stepByStep[1]?.detail ?? target.summary,
+            'All variables must be strictly negative integers.',
+            'Every partial derivative must equal zero everywhere.',
+            'Matrix multiplication is always commutative ($AB = BA$).',
+          ],
+          ans: 0,
+          explain: deep.stepByStep[1]?.detail ?? deep.pitfall,
+          optionFeedback: buildOptionFeedback(
+            ['', '', '', ''],
+            0,
+            deep.stepByStep[1]?.detail ?? deep.pitfall
+          ),
+          analogyFix: daily,
+        }
+      : bug
+        ? {
+            level: 4,
+            role: 'applied',
+            rootId: bug.rootId,
+            depth: 'code_debug',
+            q: `Debugging "${bug.title}": which line fix prevents the silent math/shape bug?`,
+            opts: [
+              bug.fixLine,
+              bug.codeLines[bug.bugLine - 1] ?? 'return np.zeros_like(x)',
+              'x = np.random.permutation(x)  # reshuffle inputs',
+              'loss = 0.0  # clamp output directly',
+            ].map((s) => (s.length > 180 ? s.slice(0, 177) + '…' : s)),
+            ans: 0,
+            explain: bug.fixExplanation,
+            optionFeedback: [
+              `Spot on — ${bug.fixExplanation}`,
+              `That is the buggy line! ${bug.probableAssumption}`,
+              'Permuting inputs breaks correspondence with labels/downstream layers.',
+              'Clamping loss to zero kills gradients instead of fixing the underlying math.',
+            ],
+            analogyFix: bug.hint,
+          }
+        : {
+            level: 4,
+            role: 'applied',
+            rootId: target.prereqs[0] ?? target.id,
+            depth: 'code_debug',
+            q: `What breaks first in production ML code without proper ${target.title} handling?`,
+            opts: [
+              target.whyUsed ?? deep.pitfall,
+              'Python switches all integers to strings automatically.',
+              'GPUs skip matrix multiplication and return exact test accuracy.',
+              'Training converges in zero steps with zero error.',
+            ],
+            ans: 0,
+            explain: deep.pitfall,
+            optionFeedback: buildOptionFeedback(['', '', '', ''], 0, deep.pitfall),
+            analogyFix: daily,
+          };
 
   // L5: Mastery / Classic Pitfall & Tradeoff
   const rawL5 =
@@ -272,7 +300,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid quiz request.' }, { status: 400 });
   }
 
-  const { conceptId, weakRoots, refreshConcepts, recentMistakes, attemptSeed, count } = parsed.data;
+  const {
+    conceptId,
+    trackLens,
+    weakRoots,
+    refreshConcepts,
+    recentMistakes,
+    attemptSeed,
+    count,
+  } = parsed.data;
   const safeMistakes = sanitizeContextStrings(recentMistakes, 4, 140);
   const safeWeak = weakRoots.filter((id) => Boolean(CONCEPT_MAP[id]));
   const targetId = conceptId || safeWeak[0] || refreshConcepts[0] || CONCEPTS[0].id;
@@ -282,13 +318,22 @@ export async function POST(request: NextRequest) {
     .filter(Boolean)
     .join(', ');
 
+  const lensDirective =
+    trackLens === 'pure_math'
+      ? `LEARNER TRACK: PURE MATH. Test strictly pure mathematics caliber (${target.mathLatex})—definitions, derivatives, matrix/vector identities, geometric properties, and boundary conditions. Do NOT mention PyTorch, NumPy, tensors, or ML code.`
+      : trackLens === 'ml_code'
+        ? `LEARNER TRACK: ML & CODE. Focus on vectorized NumPy/PyTorch tensor shapes, broadcasting rules, silent numerical bugs, and optimization stability for "${target.title}".`
+        : `LEARNER TRACK: MATH → ML BRIDGE. Connect pure math ($${target.mathLatex}$) directly to ML computation ($${target.mlLatex}$) and intuition.`;
+
   const llmOut = await generateStructuredJson({
-    systemPrompt: `Generate ${count} progressive Math-to-ML diagnostic MCQs for "${target.title}" ordered easiest to hardest:
+    systemPrompt: `Generate ${count} progressive diagnostic MCQs for "${target.title}" ordered easiest to hardest.
+${lensDirective}
+Always wrap inline math in $...$ and keep LaTeX commands properly escaped.
 1. level 1 role "refresher": plain prerequisite foundation check (${preTitles || target.title}).
-2. level 2 role "intuition": understandable everyday mental model or simple scenario (light symbols).
-3. level 3 role "core": connecting pure math ($${target.mathLatex}$) to ML ($${target.mlLatex}$).
-4. level 4 role "applied": real failure mode, scaling boundary, or NumPy/PyTorch tensor shape bug.
-5. level 5 role "mastery": formal derivation, invariant, or deep architectural tradeoff.
+2. level 2 role "intuition": understandable mental model or simple scenario (light symbols).
+3. level 3 role "core": core equation or identity for this track lens.
+4. level 4 role "applied": applied check, boundary condition, or debugging case matching the track lens.
+5. level 5 role "mastery": formal derivation, invariant, or deep tradeoff matching the track lens.
 All 4 options must be plausible and distinct (no silly jokes).
 For EVERY question include:
 - "optionFeedback": array of 4 concise 1-sentence explanations matching each option (explaining specifically WHY each wrong pick fails or why the right pick holds).
@@ -332,7 +377,7 @@ Return ONLY valid JSON:
     }
   }
 
-  const curated = buildFiveLevelCuratedQuiz(target, attemptSeed).slice(0, count);
+  const curated = buildFiveLevelCuratedQuiz(target, attemptSeed, trackLens).slice(0, count);
 
   const quizDiagnostic = !llmOut.ok
     ? llmOut.provider !== 'none'

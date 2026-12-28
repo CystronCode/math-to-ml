@@ -56,6 +56,7 @@ import type {
   ConceptResource,
   ExplanationMode,
   LabSetupPlan,
+  LearningTrackLens,
   ProofStep,
   QuizQuestion,
   StepFocus,
@@ -112,6 +113,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const [adaptiveQuiz, setAdaptiveQuiz] = useState<QuizQuestion[] | null>(null);
   const [quizSource, setQuizSource] = useState<'ai' | 'curated'>('curated');
   const [quizSeed, setQuizSeed] = useState(0);
+  const [trackLens, setTrackLens] = useState<LearningTrackLens>(
+    preferences.trackLens ?? 'math_for_ml'
+  );
   const showPreLabCheck = !existingReadiness || retakingQuiz;
 
   const trackStep = useMemo(
@@ -246,6 +250,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       signal: controller.signal,
       body: JSON.stringify({
         conceptId: concept.id,
+        trackLens,
         count: 5,
         weakRoots: weakQueue.map((w) => w.rootId),
         refreshConcepts: Object.entries(progress)
@@ -275,7 +280,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showPreLabCheck, concept.id, lockState.locked, quizSeed]);
+  }, [showPreLabCheck, concept.id, lockState.locked, quizSeed, trackLens]);
 
   const rankedResources = useMemo(() => {
     const pool: ConceptResource[] = [];
@@ -663,10 +668,17 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       {/* Inline 5-Level Pre-Lab Diagnostic (gates uncalibrated concepts cleanly) */}
       {showPreLabCheck ? (
         <PreLabCheckCard
-          key={`${concept.id}-${quizSeed}`}
+          key={`${concept.id}-${quizSeed}-${trackLens}`}
           concept={concept}
           questions={quiz}
           source={quizSource}
+          trackLens={trackLens}
+          onTrackLensChange={(lens) => {
+            setTrackLens(lens);
+            setAdaptiveQuiz(null);
+            setQuizSeed((s) => s + 1);
+            void updatePreferences({ trackLens: lens });
+          }}
           beliefs={masteryBeliefs}
           persona={preferences.persona}
           onComplete={(res) => void handlePreLabComplete(res)}

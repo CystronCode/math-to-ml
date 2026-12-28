@@ -135,8 +135,10 @@ function tryParseJsonObjectWithLatexRepair(raw: string): Record<string, unknown>
     }
     return null;
   } catch {
-    // Repair unescaped LaTeX backslashes inside JSON strings (e.g. \partial, \sum, \sigma, \lambda)
-    const repaired = raw.replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
+    // Repair unescaped LaTeX backslashes inside JSON strings (e.g. \partial, \sum, \sigma, \lambda, \nabla)
+    const repaired = raw
+      .replace(/\\n(abla|eq\b|ot\b|eg\b|orm\b|u\b|atural)/g, '\\\\n$1')
+      .replace(/\\(?!["\\/bfnrtu])/g, '\\\\');
     try {
       const parsed = JSON.parse(repaired);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
