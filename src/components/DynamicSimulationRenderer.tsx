@@ -8,6 +8,7 @@ import { evaluateLabMission } from '@/lib/simulations';
 import type { SimLabMission } from '@/lib/types';
 import { useVizTheme } from '@/lib/useVizTheme';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
+import { SimParameterCard } from '@/components/SimParameterCard';
 
 interface DynamicSimulationRendererProps {
   spec: DynamicSimSpec;
@@ -237,9 +238,9 @@ export function DynamicSimulationRenderer({
         <button
           type="button"
           onClick={() => setParams(initialParams)}
-          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
         >
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
           <span>Reset</span>
         </button>
       </div>
@@ -300,27 +301,23 @@ export function DynamicSimulationRenderer({
       )}
 
       {spec.sliders.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
           {spec.sliders.map((s) => (
-            <label key={s.key} className="block space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-[var(--text-primary)]">{s.label}</span>
-                <span className="font-mono text-[var(--accent)] tabular-nums">
-                  {(params[s.key] ?? s.defaultValue).toFixed(s.step < 1 ? 2 : 0)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={s.min}
-                max={s.max}
-                step={s.step}
-                value={params[s.key] ?? s.defaultValue}
-                onChange={(e) =>
-                  setParams((prev) => ({ ...prev, [s.key]: parseFloat(e.target.value) }))
-                }
-                className="w-full accent-[var(--accent)]"
-              />
-            </label>
+            <SimParameterCard
+              key={s.key}
+              label={s.label}
+              symbol={s.symbol}
+              formulaRole={s.formulaRole}
+              description={s.description}
+              effectHint={s.effectHint}
+              value={params[s.key] ?? s.defaultValue}
+              min={s.min}
+              max={s.max}
+              step={s.step}
+              onChange={(val) =>
+                setParams((prev) => ({ ...prev, [s.key]: val }))
+              }
+            />
           ))}
         </div>
       )}

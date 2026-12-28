@@ -1,19 +1,23 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Command } from 'cmdk';
 import {
   ArrowRight,
   Bookmark,
   GitFork,
   ListChecks,
+  Lock,
   Moon,
   Search,
+  Shield,
   SlidersHorizontal,
+  Sparkles,
   Sun,
 } from 'lucide-react';
-import { CONCEPTS } from '@/data/concepts';
+import { CONCEPT_MAP, CONCEPTS } from '@/data/concepts';
+import { getConceptLockState } from '@/lib/semesterLock';
 import { slugifyTopic } from '@/lib/slug';
 import { usePortal } from '@/components/PortalProvider';
 
@@ -60,8 +64,12 @@ export function suggestTypoMatches(rawQuery: string) {
 }
 
 export function CommandPalette() {
+  const pathname = usePathname();
   const router = useRouter();
+  const isStudioPage = pathname.startsWith('/concept/') || pathname.startsWith('/topic/');
   const {
+    user,
+    progress,
     cmdkOpen,
     setCmdkOpen,
     bridgeCards,
@@ -69,13 +77,15 @@ export function CommandPalette() {
     openOutsideTopicRequest,
     setPreferencesOpen,
     setTheme,
+    showToast,
   } = usePortal();
+  const isAdmin = user?.role === 'admin';
 
   const [query, setQuery] = useState('');
 
   const filteredConcepts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return CONCEPTS.slice(0, 10);
+    if (!q) return CONCEPTS.slice(0, 8);
     return CONCEPTS.filter(
       (c) =>
         c.title.toLowerCase().includes(q) ||
@@ -102,7 +112,7 @@ export function CommandPalette() {
       role="dialog"
       aria-modal="true"
       aria-label="Global Command Palette"
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-start justify-center pt-[12dvh] p-4"
+      className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] flex items-start justify-center pt-[12dvh] p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) close();
       }}
@@ -110,30 +120,34 @@ export function CommandPalette() {
       <Command
         shouldFilter={false}
         onKeyDown={(e) => {
-          if (e.key === 'Escape') close();
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
         }}
-        className="view-fade w-full max-w-xl rounded-2xl glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] overflow-hidden"
+        className="popover-enter w-full max-w-xl rounded-xl bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl overflow-hidden"
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-hairline)]">
-          <Search className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+          <Search className="w-4 h-4 text-[var(--text-faint)] shrink-0" strokeWidth={1.75} />
           <Command.Input
             autoFocus
             value={query}
             onValueChange={setQuery}
-            placeholder="Jump to any Sem 1–7 concept, or ask any outside-syllabus math topic…"
-            className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none"
+            placeholder="Jump to any Sem 1–7 concept, or type an outside-syllabus math topic…"
+            className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:outline-none"
           />
-          <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-mono text-[11px] text-[var(--text-faint)]">
+          <kbd className="px-1.5 py-0.5 rounded border border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-mono text-[10px] text-[var(--text-faint)]">
             Esc
           </kbd>
         </div>
 
-        <Command.List className="max-h-[60dvh] overflow-y-auto p-2 space-y-2">
-          {/* Outside-Syllabus Dynamic Workspace & Bridge Card CTAs whenever user types >= 3 chars */}
+        <Command.List className="max-h-[58dvh] overflow-y-auto p-2 space-y-2">
+          {/* Outside-Syllabus Dynamic Workspace & Bridge Card CTAs */}
           {query.trim().length >= 3 && (
             <Command.Group
-              heading="On-demand dynamic topic"
-              className="px-2 py-1 text-xs font-medium text-[var(--accent)]"
+              heading="On-demand topic"
+              className="px-2 py-1 text-[11px] font-medium text-[var(--accent)]"
             >
               <Command.Item
                 value={`dynamic-workspace-${query}`}
@@ -144,11 +158,11 @@ export function CommandPalette() {
                 }}
                 className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)] bg-[var(--accent-soft)] border border-[var(--accent-border)] cursor-pointer transition-colors duration-150"
               >
-                <span className="inline-flex items-center gap-2">
-                  <ArrowRight className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.75} />
-                  <span>Open Full Dynamic Workspace for &ldquo;{query.trim()}&rdquo;</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">Open Dynamic Workspace for &ldquo;{query.trim()}&rdquo;</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--accent)]">Enter ↵</span>
+                <span className="font-mono text-[10px] text-[var(--accent)] shrink-0">Enter ↵</span>
               </Command.Item>
               <Command.Item
                 value={`bridge-${query}`}
@@ -159,37 +173,54 @@ export function CommandPalette() {
                 }}
                 className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer transition-colors duration-150"
               >
-                <span className="inline-flex items-center gap-2">
-                  <ArrowRight className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-                  <span>Generate Math → ML Bridge Card for &ldquo;{query.trim()}&rdquo;</span>
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <ArrowRight className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">Generate Math → ML Bridge Card for &ldquo;{query.trim()}&rdquo;</span>
                 </span>
-                <span className="font-mono text-[11px] text-[var(--text-secondary)]">Quick card</span>
+                <span className="font-mono text-[10px] text-[var(--text-faint)] shrink-0">Quick card</span>
               </Command.Item>
             </Command.Group>
           )}
 
-          {/* Typo Suggestions if zero exact matches */}
+          {/* Typo Suggestions */}
           {typoSuggestions.length > 0 && (
             <Command.Group
               heading="Did you mean"
-              className="px-2 py-1 text-xs font-medium text-[var(--amber)]"
+              className="px-2 py-1 text-[11px] font-medium text-[var(--amber)]"
             >
-              {typoSuggestions.map((s) => (
-                <Command.Item
-                  key={s.id}
-                  value={`typo-${s.id}`}
-                  onSelect={() => {
-                    close();
-                    router.push(`/concept/${s.id}`);
-                  }}
-                  className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer transition-colors duration-150"
-                >
-                  <span>{s.title}</span>
-                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
-                    Sem {s.sem}
-                  </span>
-                </Command.Item>
-              ))}
+              {typoSuggestions.map((s) => {
+                const target = CONCEPT_MAP[s.id];
+                const lockState = target
+                  ? getConceptLockState(target, CONCEPTS, progress, { isAdmin })
+                  : null;
+                return (
+                  <Command.Item
+                    key={s.id}
+                    value={`typo-${s.id}`}
+                    onSelect={() => {
+                      if (lockState?.locked) {
+                        showToast(lockState.reason);
+                        return;
+                      }
+                      close();
+                      router.push(`/concept/${s.id}`);
+                    }}
+                    className={`mt-1 px-3 py-2 rounded-lg flex items-center justify-between text-xs font-medium cursor-pointer transition-colors duration-150 ${
+                      lockState?.locked
+                        ? 'text-[var(--text-faint)] opacity-75'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {lockState?.locked && <Lock className="w-3 h-3" strokeWidth={1.75} />}
+                      <span>{s.title}</span>
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-faint)]">
+                      {lockState?.locked ? `Locked · Sem ${s.sem}` : `Sem ${s.sem}`}
+                    </span>
+                  </Command.Item>
+                );
+              })}
             </Command.Group>
           )}
 
@@ -197,37 +228,51 @@ export function CommandPalette() {
           {filteredConcepts.length > 0 && (
             <Command.Group
               heading={`Sem 1–7 core concepts (${filteredConcepts.length})`}
-              className="px-2 py-1 text-xs font-medium text-[var(--text-secondary)]"
+              className="px-2 py-1 text-[11px] font-medium text-[var(--text-faint)]"
             >
-              {filteredConcepts.map((c) => (
-                <Command.Item
-                  key={c.id}
-                  value={c.id}
-                  onSelect={() => {
-                    close();
-                    router.push(`/concept/${c.id}`);
-                  }}
-                  className="mt-1 px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-xs text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer transition-colors duration-150"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium truncate">{c.title}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                      {c.domain} · {c.summary}
+              {filteredConcepts.map((c) => {
+                const lockState = getConceptLockState(c, CONCEPTS, progress, { isAdmin });
+                return (
+                  <Command.Item
+                    key={c.id}
+                    value={c.id}
+                    onSelect={() => {
+                      if (lockState.locked) {
+                        showToast(lockState.reason);
+                        return;
+                      }
+                      close();
+                      router.push(`/concept/${c.id}`);
+                    }}
+                    className={`mt-0.5 px-3 py-2 rounded-lg flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors duration-150 ${
+                      lockState.locked
+                        ? 'text-[var(--text-secondary)] opacity-70'
+                        : 'text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium truncate inline-flex items-center gap-1.5">
+                        {lockState.locked && <Lock className="w-3 h-3 text-[var(--text-faint)] shrink-0" strokeWidth={1.75} />}
+                        <span className="truncate">{c.title}</span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {lockState.locked ? lockState.reason : `${c.domain} · ${c.summary}`}
+                      </div>
                     </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-[var(--surface-subtle)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
-                    Sem {c.sem}
-                  </span>
-                </Command.Item>
-              ))}
+                    <span className="px-2 py-0.5 rounded bg-[var(--surface-subtle)] border border-[var(--border-hairline)] font-mono text-[10px] text-[var(--text-secondary)] shrink-0">
+                      {lockState.locked ? `Locked` : `Sem ${c.sem}`}
+                    </span>
+                  </Command.Item>
+                );
+              })}
             </Command.Group>
           )}
 
-          {/* Saved Outside-Syllabus Bridge Cards */}
+          {/* Saved Bridge Cards */}
           {bridgeCards.length > 0 && (
             <Command.Group
               heading="Saved bridge cards"
-              className="px-2 py-1 text-xs font-medium text-[var(--text-secondary)]"
+              className="px-2 py-1 text-[11px] font-medium text-[var(--text-faint)]"
             >
               {bridgeCards.slice(0, 5).map((card) => (
                 <Command.Item
@@ -237,19 +282,19 @@ export function CommandPalette() {
                     close();
                     setActiveBridgeCard(card);
                   }}
-                  className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+                  className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
                 >
-                  <Bookmark className="w-4 h-4 text-[var(--accent)]" strokeWidth={1.75} />
-                  <span>{card.title}</span>
+                  <Bookmark className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                  <span className="truncate">{card.title}</span>
                 </Command.Item>
               ))}
             </Command.Group>
           )}
 
-          {/* Quick Navigation & Theme Actions */}
+          {/* Quick Actions */}
           <Command.Group
-            heading="Navigation and theme"
-            className="px-2 py-1 text-xs font-medium text-[var(--text-secondary)]"
+            heading="Navigation & settings"
+            className="px-2 py-1 text-[11px] font-medium text-[var(--text-faint)]"
           >
             <Command.Item
               value="nav-map"
@@ -257,10 +302,10 @@ export function CommandPalette() {
                 close();
                 router.push('/map');
               }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
-              <GitFork className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Open Sem 1–7 Map &amp; Pathway</span>
+              <GitFork className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>Open Learning Map</span>
             </Command.Item>
             <Command.Item
               value="nav-progress"
@@ -268,32 +313,58 @@ export function CommandPalette() {
                 close();
                 router.push('/my-semester');
               }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
-              <ListChecks className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <ListChecks className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
               <span>Open My Progress &amp; Notes</span>
             </Command.Item>
+            {!isStudioPage && (
+              <Command.Item
+                value="open-advisor"
+                onSelect={() => {
+                  close();
+                  window.dispatchEvent(new CustomEvent('mathtoml:toggle-advisor'));
+                }}
+                className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                <span>Toggle AI Study Advisor</span>
+              </Command.Item>
+            )}
             <Command.Item
               value="open-prefs"
               onSelect={() => {
                 close();
                 setPreferencesOpen(true);
               }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Study Stage &amp; Goal</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>Stage &amp; Goal Preferences</span>
             </Command.Item>
+            {isAdmin && (
+              <Command.Item
+                value="nav-admin"
+                onSelect={() => {
+                  close();
+                  router.push('/admin');
+                }}
+                className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              >
+                <Shield className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                <span>Admin Authoring Console</span>
+              </Command.Item>
+            )}
             <Command.Item
               value="theme-light"
               onSelect={() => {
                 setTheme('light');
                 close();
               }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
-              <Sun className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Theme: Crisp Light Glass</span>
+              <Sun className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>Theme: Light</span>
             </Command.Item>
             <Command.Item
               value="theme-dark"
@@ -301,13 +372,18 @@ export function CommandPalette() {
                 setTheme('dark');
                 close();
               }}
-              className="mt-1 px-3 py-2 rounded-lg flex items-center gap-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
+              className="mt-0.5 px-3 py-2 rounded-lg flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] aria-selected:bg-[var(--surface-subtle)] cursor-pointer"
             >
-              <Moon className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
-              <span>Theme: Deep Space Dark Glass</span>
+              <Moon className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+              <span>Theme: Dark</span>
             </Command.Item>
           </Command.Group>
         </Command.List>
+
+        <div className="px-4 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between text-[11px] text-[var(--text-faint)]">
+          <span>Use ↑ ↓ to navigate · Enter to select</span>
+          <span className="font-mono">Esc to close</span>
+        </div>
       </Command>
     </div>
   );

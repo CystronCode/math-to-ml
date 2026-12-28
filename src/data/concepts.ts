@@ -2126,7 +2126,14 @@ export function getCodeLinesForBlock(concept: Concept, blockIdx: number): number
 
 export function supports3DVisualizer(concept: Concept): boolean {
   if (concept.supports3D !== undefined) return concept.supports3D;
-  return concept.vizType === 'gd' || concept.vizType === 'pca' || concept.vizType === 'dot';
+  return (
+    concept.vizType === 'gd' ||
+    concept.vizType === 'pca' ||
+    concept.vizType === 'dot' ||
+    concept.vizType === 'attention' ||
+    concept.vizType === 'linear_transform' ||
+    concept.vizType === 'distribution'
+  );
 }
 
 export function requiresNumPyXRay(concept: Concept): boolean {

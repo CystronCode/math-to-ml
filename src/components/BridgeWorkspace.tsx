@@ -8,10 +8,13 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Bookmark,
+  BookmarkCheck,
   CheckCircle2,
   ClipboardCheck,
   Compass,
   ExternalLink,
+  Lock,
   RefreshCw,
   Sparkles,
   X,
@@ -26,8 +29,12 @@ import {
   POWERS_MAP,
   supports3DVisualizer,
 } from '@/data/concepts';
+import { getBugChallengeForConcept } from '@/data/bugChallenges';
 import { getDeepDiveForConcept } from '@/data/conceptDeepGuides';
+import { getProofStepsForViz } from '@/data/proofSteps';
 import { inferConceptUnderstanding } from '@/lib/adaptiveUnderstanding';
+import { pinConceptToTrack, removeTrackStep } from '@/lib/curationEngine';
+import { getConceptLockState } from '@/lib/semesterLock';
 import { clampSimParams, getDefaultSimParams, getSimLabMission, SIMULATION_SPECS } from '@/lib/simulations';
 import { usePortal } from '@/components/PortalProvider';
 import { EquationCodeXRay } from '@/components/EquationCodeXRay';
@@ -36,9 +43,20 @@ import { DynamicSimulationRenderer } from '@/components/DynamicSimulationRendere
 import { AgenticTutorDrawer } from '@/components/AgenticTutorDrawer';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 import { MathRichText } from '@/components/MathRichText';
+import { SemesterLockGate } from '@/components/SemesterLockGate';
+import { SpotTheBugCard } from '@/components/SpotTheBugCard';
+import { VisualProofScrubber } from '@/components/VisualProofScrubber';
 import { noteSchema } from '@/lib/validation';
 import { getDailyLifeExample } from '@/lib/masteryModel';
-import type { Concept, ExplanationMode, QuizQuestion, SelfLevel, StepFocus } from '@/lib/types';
+import type {
+  Concept,
+  ExplanationMode,
+  MasteryStatus,
+  ProofStep,
+  QuizQuestion,
+  SelfLevel,
+  StepFocus,
+} from '@/lib/types';
 
 // Lazy-load Three.js strictly when a student switches to a supported 3D scene
 const ThreeMathVisualizer = dynamic(
@@ -46,7 +64,7 @@ const ThreeMathVisualizer = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-[285px] rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-center text-xs text-[var(--text-secondary)]">
+      <div className="h-[285px] rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-center text-xs text-[var(--text-secondary)]">
         Loading 3D scene…
       </div>
     ),
@@ -72,6 +90,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const focusParam = searchParams.get('focus') as StepFocus | null;
 
   const {
+    user,
+    authLoading,
     preferences,
     progress,
     weakQueue,
@@ -80,6 +100,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     notes,
     masteryBeliefs,
     curatedTrack,
+    setCuratedTrack,
     completedMissions,
     markMissionCompleted,
     recordAttemptDomino,
@@ -98,6 +119,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const [selfLevel, setSelfLevel] = useState<SelfLevel>('intermediate');
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizScore, setQuizScore] = useState<number | null>(null);
+  const [quizTierLabel, setQuizTierLabel] = useState<string | null>(null);
   const [adaptiveQuiz, setAdaptiveQuiz] = useState<QuizQuestion[] | null>(null);
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizSeed, setQuizSeed] = useState(1);
@@ -108,7 +131,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   );
   const activeFocus: StepFocus | null = focusParam ?? trackStep?.focus ?? null;
 
-  // Automatic Understanding Profile — adapts depth & prerequisite bridges dynamically without manual mode buttons!
   const adaptiveProfile = useMemo(
     () =>
       inferConceptUnderstanding({
@@ -137,10 +159,12 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(initialTab);
   const [studySection, setStudySection] = useState<StudyScrollSection>('bridge');
   const [vizDim, setVizDim] = useState<'2d' | '3d'>('2d');
-  const [showVisualDecoder, setShowVisualDecoder] = useState(true);
+  const [showVisualCue, setShowVisualCue] = useState(false);
   const [simParams, setSimParams] = useState<Record<string, number>>(() =>
     getDefaultSimParams(concept.vizType)
   );
+  const [activeProofStep, setActiveProofStep] = useState<number | null>(null);
+  const [proofParamsCustom, setProofParamsCustom] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [pendingTutorPrompt, setPendingTutorPrompt] = useState<string | null>(null);
 
@@ -150,13 +174,37 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   const [noteError, setNoteError] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
 
-  // Dynamically resolved explanation depth from observed user understanding
   const resolvedMode: ExplanationMode =
     activeFocus === 'intuition_analogy'
       ? 'intuition'
       : activeFocus === 'derivation_check'
         ? 'exam'
         : adaptiveProfile.mode;
+
+  const bugChallenge = useMemo(() => getBugChallengeForConcept(concept), [concept]);
+  const proofSteps = useMemo(
+    () => concept.proofSteps ?? getProofStepsForViz(concept.vizType),
+    [concept]
+  );
+  const isAdmin = user?.role === 'admin';
+  const lockState = useMemo(
+    () =>
+      concept.isDynamic
+        ? { locked: false, blockingSem: null, blockingConcepts: [], remainingCount: 0, reason: '' }
+        : getConceptLockState(concept, CONCEPTS, progress, { isAdmin }),
+    [concept, progress, isAdmin]
+  );
+
+  const handleSelectProofStep = useCallback(
+    (step: ProofStep) => {
+      setActiveProofStep(step.step);
+      setProofParamsCustom(false);
+      if (step.simParams) {
+        setSimParams((cur) => clampSimParams(concept.vizType, step.simParams!, cur));
+      }
+    },
+    [concept.vizType]
+  );
 
   const can3D = !concept.dynamicSim && supports3DVisualizer(concept);
   const quiz = useMemo(
@@ -174,6 +222,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     setQuizLoading(true);
     setQuizAnswers({});
     setQuizSubmitted(false);
+    setQuizScore(null);
+    setQuizTierLabel(null);
     try {
       const res = await fetch('/api/quiz/generate', {
         method: 'POST',
@@ -215,7 +265,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     return CONCEPTS[(idx + 1) % CONCEPTS.length];
   }, [concept.id, downstreamIds]);
 
-  // Update last visited concept automatically
   useEffect(() => {
     if (preferences.lastConceptId !== concept.id) {
       void updatePreferences({ lastConceptId: concept.id });
@@ -223,7 +272,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [concept.id]);
 
-  // Escape closes Readiness modal
   useEffect(() => {
     if (!readinessOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -256,7 +304,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     [concept.vizType, handleApplySimParams, simParams]
   );
 
-  // Completing the simulation lab mission implicitly upgrades mastery status automatically!
   const handleLabMissionVerified = useCallback(() => {
     markMissionCompleted(missionKey, concept.id, concept.prereqs);
     if (!progress[concept.id] || progress[concept.id] === 'refresh') {
@@ -289,7 +336,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     const profile = getReadinessProfile(selfLevel, score);
     const ratio = score / Math.max(1, quiz.length);
 
-    // Automatically calibrate concept mastery from observed performance (no manual buttons needed)
     if (ratio >= 0.8) {
       await setConceptStatus(concept.id, 'solid');
     } else if (ratio >= 0.5) {
@@ -307,6 +353,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       tierLabel: profile.label,
       completedAt: new Date().toISOString(),
     });
+    setQuizScore(score);
+    setQuizTierLabel(profile.label);
     setQuizSubmitted(true);
     showToast(`Understanding updated (${score}/${quiz.length}) · Adapted to ${profile.label}`);
   }
@@ -324,41 +372,109 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     showToast('Study note saved');
   }
 
+  const handleTogglePin = async () => {
+    if (trackStep && curatedTrack) {
+      await setCuratedTrack(removeTrackStep(curatedTrack, trackStep.id));
+      showToast(`Removed "${concept.title}" from your study track`);
+    } else {
+      await setCuratedTrack(
+        pinConceptToTrack(curatedTrack, {
+          conceptId: concept.id,
+          title: concept.title,
+          isDynamic: Boolean(concept.isDynamic),
+        })
+      );
+      showToast(`Pinned "${concept.title}" to your study track`);
+    }
+  };
+
+  const askTutor = (prompt: string) => {
+    setTutorOpen(true);
+    setPendingTutorPrompt(prompt);
+  };
+
   const hideFormalDefault = adaptiveProfile.understandingScore < 0.42;
+  const currentStatus = progress[concept.id];
+
+  // Hard client gate so higher-semester concepts cannot be accessed via direct URL
+  if (!authLoading && lockState.locked) {
+    return <SemesterLockGate concept={concept} lockState={lockState} />;
+  }
+
+  const statusButtons: Array<{ id: MasteryStatus; label: string; activeCls: string }> = [
+    {
+      id: 'refresh',
+      label: 'Refresh',
+      activeCls: 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]',
+    },
+    {
+      id: 'getting_clear',
+      label: 'Clear',
+      activeCls: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
+    },
+    {
+      id: 'solid',
+      label: 'Solid',
+      activeCls: 'bg-[var(--sage-soft)] text-[var(--sage)] border-[var(--sage-border)]',
+    },
+  ];
 
   return (
     <div className="view-fade space-y-5 pb-12">
-      {/* Minimalist Studio Header — Zero Button Clutter, Automatic Adaptive Understanding Signal */}
-      <div className="rounded-2xl glass-panel p-5 space-y-4">
+      {/* Streamlined Studio Header */}
+      <div className="rounded-xl glass-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs min-w-0">
             <Link
               href="/map"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg glass-pill font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] transition-colors duration-150 shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150 shrink-0"
             >
               <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Map</span>
             </Link>
-            <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] font-mono text-[11px] text-[var(--text-secondary)] truncate">
+            <span className="text-[var(--text-faint)]">/</span>
+            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
               {concept.track}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Compact Pin to Study Track (available on core concepts too) */}
+            {!concept.isDynamic && (
+              <button
+                type="button"
+                onClick={() => void handleTogglePin()}
+                title={trackStep ? 'Remove from study track' : 'Pin to study track'}
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
+                  trackStep
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                }`}
+              >
+                {trackStep ? (
+                  <BookmarkCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Bookmark className="w-3.5 h-3.5" strokeWidth={1.75} />
+                )}
+                <span className="hidden sm:inline">{trackStep ? 'In Track' : 'Pin'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
                 setQuizAnswers({});
                 setQuizSubmitted(false);
+                setQuizScore(null);
                 setReadinessOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl glass-pill hover:border-[var(--accent-border)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
             >
               <ClipboardCheck className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
               <span>
                 {existingReadiness
                   ? `Calibrated (${existingReadiness.score}/${existingReadiness.total})`
-                  : 'Verify Understanding'}
+                  : 'Verify'}
               </span>
             </button>
 
@@ -367,30 +483,29 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               onClick={() => setTutorOpen((s) => !s)}
               aria-expanded={tutorOpen}
               aria-label={tutorOpen ? 'Hide AI Tutor' : 'Open AI Tutor'}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl tactile-cta text-xs font-medium"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg tactile-cta text-xs font-medium"
             >
               <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>{tutorOpen ? 'Hide AI Tutor' : 'Open AI Tutor'}</span>
+              <span>{tutorOpen ? 'Hide Tutor' : 'AI Tutor'}</span>
             </button>
           </div>
         </div>
 
-        {/* Title + Visceral Math → ML "Aha" Connection */}
-        <div className="space-y-1.5 max-w-4xl">
-          <h1 className="text-2xl sm:text-3xl font-semibold text-[var(--text-primary)] leading-tight">
+        <div className="space-y-1 max-w-4xl">
+          <h1 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] leading-tight tracking-tight">
             {concept.title}
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+          <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed">
             {deepDive.ahaBridge}
           </p>
         </div>
 
-        {/* Scrollable Primary Studio Tabs + Quiet Automatic Adaptation Indicator */}
-        <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+        {/* Studio Tabs + Inline Mastery Switcher + Quiet Adaptive Lens */}
+        <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Workspace sections"
-            className="flex items-center gap-1 p-1 rounded-xl glass-pill overflow-x-auto no-scrollbar masked-edges-x max-w-full"
+            className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] overflow-x-auto no-scrollbar max-w-full"
           >
             {(
               [
@@ -409,9 +524,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   aria-selected={selected}
                   aria-controls={`workspace-panel-${tab.n}`}
                   onClick={() => setActiveTab(tab.n)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all duration-150 shrink-0 ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0 ${
                     selected
-                      ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-xs border border-[var(--border-hairline)]'
+                      ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
@@ -421,14 +536,39 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
             })}
           </div>
 
-          <div
-            title={adaptiveProfile.adaptationNote}
-            className="inline-flex items-center gap-2 text-[11px] font-mono text-[var(--accent)]"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-            <span>{adaptiveProfile.lensLabel}</span>
-            <span className="text-[var(--text-faint)]">
-              · {Math.round(adaptiveProfile.understandingScore * 100)}%
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Inline quick mastery tag right inside the studio */}
+            <div
+              className="inline-flex items-center gap-1"
+              role="group"
+              aria-label="Tag concept mastery"
+            >
+              {statusButtons.map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  aria-pressed={currentStatus === btn.id}
+                  onClick={() =>
+                    void setConceptStatus(concept.id, currentStatus === btn.id ? null : btn.id)
+                  }
+                  className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors duration-150 ${
+                    currentStatus === btn.id
+                      ? btn.activeCls
+                      : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-faint)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+
+            <span
+              title={adaptiveProfile.adaptationNote}
+              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-faint)]"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+              <span>{adaptiveProfile.lensLabel}</span>
+              <span>· {Math.round(adaptiveProfile.understandingScore * 100)}%</span>
             </span>
           </div>
         </div>
@@ -437,20 +577,19 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
       {/* Main Content + Side-by-Side Collapsible Tutor Drawer */}
       <div className={`grid grid-cols-1 gap-5 items-start ${tutorOpen ? 'lg:grid-cols-12' : ''}`}>
         <div className={tutorOpen ? 'lg:col-span-8 space-y-5' : 'space-y-5'}>
-          {/* TAB 1: DEEP SCROLLABLE EXPLANATION TABS + REPRESENTATION-GUIDED SIMULATION */}
+          {/* TAB 1: CONNECT & SIMULATE */}
           {activeTab === 1 && (
             <section
               id="workspace-panel-1"
               role="tabpanel"
               aria-labelledby="workspace-tab-1"
-              className="view-fade space-y-5"
+              className="view-fade space-y-4"
             >
-              {/* Automatic Prerequisite Bridge (Appears automatically if upstream root is weak) */}
               {adaptiveProfile.bridgeRoot && (
-                <div className="rounded-2xl bg-[var(--terra-soft)] border border-[var(--terra-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="rounded-xl bg-[var(--terra-soft)] border border-[var(--terra-border)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
                   <div className="space-y-0.5">
-                    <span className="font-mono text-[11px] text-[var(--terra)]">
-                      Adapted to your foundation · Prerequisite bridge
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--terra)]">
+                      Prerequisite bridge
                     </span>
                     <p className="text-[var(--text-primary)]">
                       {concept.title} builds directly on{' '}
@@ -460,23 +599,22 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   </div>
                   <Link
                     href={`/concept/${adaptiveProfile.bridgeRoot.id}`}
-                    className="px-3 py-1.5 rounded-xl glass-pill text-[var(--terra)] font-medium shrink-0"
+                    className="px-3 py-1.5 rounded-lg border border-[var(--terra-border)] bg-[var(--surface)] text-[var(--terra)] font-medium shrink-0"
                   >
                     Quick review →
                   </Link>
                 </div>
               )}
 
-              {/* Inline Mistake Recollection */}
               {conceptMistakes.length > 0 && (
-                <div className="rounded-2xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-4 space-y-2.5">
+                <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-4 space-y-2">
                   <div className="text-xs font-semibold text-[var(--amber)]">
                     Active misconception to resolve ({conceptMistakes.length})
                   </div>
                   {conceptMistakes.map((m) => (
                     <div
                       key={m.id}
-                      className="p-3 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                     >
                       <div className="space-y-0.5">
                         <div className="font-medium text-[var(--text-primary)]">
@@ -503,37 +641,34 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 </div>
               )}
 
-              {/* Two-Column Spatial Glass Split: Scroll-Tabbed Deep Understanding + Representation Lab */}
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                {/* LEFT PANE: Rich Multi-Layer Explanation Inside Clean Horizontal Scroll Tabs */}
-                <div className="xl:col-span-6 rounded-2xl glass-panel p-6 space-y-5">
-                  {/* Dual Core Math ↔ ML Equation Bridge */}
-                  <div className="rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    <div className="p-4 space-y-1">
+                {/* LEFT PANE: Equations + Unclipped Natural-Flow Explanation Tabs */}
+                <div className="xl:col-span-6 rounded-xl glass-panel p-5 space-y-4">
+                  <div className="rounded-lg border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
+                    <div className="p-3.5 bg-[var(--surface-subtle)]/70 space-y-1">
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--terra)]">
                         Pure Mathematics
                       </div>
                       <KaTeXFormula latex={concept.mathLatex} displayMode={true} />
                     </div>
-                    <div className="p-4 space-y-1 bg-[var(--accent-soft)]/35">
+                    <div className="p-3.5 bg-[var(--accent-soft)]/50 space-y-1">
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
-                        How Machine Learning Executes It
+                        Inside Machine Learning
                       </div>
                       <KaTeXFormula latex={concept.mlLatex} displayMode={true} />
                     </div>
                   </div>
 
-                  {/* Horizontal Scrollable Deep-Understanding Tabs (Zero Overwhelm, Rich Depth!) */}
                   <div
                     role="tablist"
                     aria-label="Concept explanation layers"
-                    className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 border-b border-[var(--border-hairline)]"
+                    className="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[var(--border-hairline)]"
                   >
                     {(
                       [
                         { id: 'bridge', label: 'Math → ML Story' },
-                        { id: 'walkthrough', label: 'Step-by-Step Math' },
-                        { id: 'visual_guide', label: 'How to Read the Plot' },
+                        { id: 'walkthrough', label: 'Step-by-Step' },
+                        { id: 'visual_guide', label: 'Reading the Plot' },
                         { id: 'symbols', label: `Notation (${symbols.length})` },
                       ] as const
                     ).map((sec) => {
@@ -557,16 +692,14 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     })}
                   </div>
 
-                  {/* Contained Scrollable Reading Viewport — Rich Content Without Page Bloat */}
-                  <div className="max-h-[400px] overflow-y-auto pr-1 space-y-4">
+                  {/* No artificial max-h-[400px] scroll trap — flows naturally */}
+                  <div className="space-y-4">
                     {studySection === 'bridge' && (
-                      <div className="space-y-4 text-xs sm:text-sm leading-relaxed">
-                        {/* Adapted primary explanation */}
+                      <div className="space-y-4 text-[13px] leading-relaxed">
                         <div className="text-[var(--text-primary)]">
                           <MathRichText text={concept.explanations[resolvedMode]} />
                         </div>
 
-                        {/* Progressive deeper layer automatically woven in without mode buttons */}
                         {resolvedMode === 'intuition' ? (
                           <p className="text-xs text-[var(--text-secondary)] leading-relaxed border-l-2 border-[var(--terra)] pl-3">
                             <strong className="text-[var(--text-primary)]">Everyday mental model:</strong>{' '}
@@ -603,11 +736,11 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     )}
 
                     {studySection === 'walkthrough' && (
-                      <div className="space-y-3.5 text-xs">
+                      <div className="space-y-3 text-xs">
                         {deepDive.stepByStep.map((item) => (
                           <div
                             key={item.step}
-                            className="p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] space-y-1"
+                            className="p-3.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] space-y-1"
                           >
                             <div className="font-semibold text-[var(--text-primary)]">
                               {item.step}
@@ -618,10 +751,23 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                           </div>
                         ))}
 
-                        <div className="p-3.5 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] space-y-1">
-                          <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--amber)]">
-                            <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            <span>Classic Pitfall &amp; Why the Math Catches It</span>
+                        <div className="p-3.5 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] space-y-2">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--amber)]">
+                              <AlertCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              <span>Classic Pitfall</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                askTutor(
+                                  `Explain this classic pitfall in ${concept.title} with a concrete numerical example: ${deepDive.pitfall}`
+                                )
+                              }
+                              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+                            >
+                              Ask tutor →
+                            </button>
                           </div>
                           <p className="text-[var(--text-primary)] leading-relaxed">
                             <MathRichText text={deepDive.pitfall} />
@@ -634,7 +780,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       <div className="space-y-3.5 text-xs">
                         <div className="space-y-1">
                           <div className="font-semibold text-[var(--accent)]">
-                            What This Representation Physically Shows
+                            What this visualization shows
                           </div>
                           <p className="text-[var(--text-primary)] leading-relaxed">
                             {deepDive.representation.whatItShows}
@@ -643,7 +789,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
 
                         <div className="space-y-2">
                           <div className="font-semibold text-[var(--text-primary)]">
-                            How to Read &amp; Experiment Properly
+                            How to read and experiment
                           </div>
                           <ol className="space-y-2">
                             {deepDive.representation.howToRead.map((cue, idx) => (
@@ -651,7 +797,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                                 key={idx}
                                 className="flex items-start gap-2.5 text-[var(--text-secondary)] leading-relaxed"
                               >
-                                <span className="w-5 h-5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] font-mono text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
+                                <span className="w-5 h-5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-mono text-[10px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
                                   {idx + 1}
                                 </span>
                                 <span>{cue}</span>
@@ -660,7 +806,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                           </ol>
                         </div>
 
-                        <div className="p-3 rounded-xl bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--text-primary)] leading-relaxed">
+                        <div className="p-3 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--text-primary)] leading-relaxed">
                           <strong className="text-[var(--sage)]">ML Connection:</strong>{' '}
                           {deepDive.representation.mlConnection}
                         </div>
@@ -675,7 +821,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                             className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2"
                           >
                             <div className="flex items-center gap-2 font-medium text-[var(--text-primary)] shrink-0">
-                              <span className="px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)]">
+                              <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
                                 <KaTeXFormula latex={sym.symbol} displayMode={false} />
                               </span>
                               <span>{sym.name}</span>
@@ -690,64 +836,64 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   </div>
                 </div>
 
-                {/* RIGHT PANE: Interactive 2D / 3D Representation Stage + Compact Visual Decoder */}
-                <div className="xl:col-span-6 rounded-2xl glass-panel p-6 space-y-4">
+                {/* RIGHT PANE: Interactive 2D / 3D / Dynamic Simulation Stage */}
+                <div className="xl:col-span-6 rounded-xl glass-panel p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowVisualDecoder((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:underline"
+                      onClick={() => setShowVisualCue((v) => !v)}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors"
                     >
                       <Compass className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      <span>
-                        {showVisualDecoder ? 'Hide visual decoder' : 'What does this plot represent?'}
-                      </span>
+                      <span>{showVisualCue ? 'Hide plot guide' : 'What does this plot show?'}</span>
                     </button>
 
                     {can3D && (
                       <div
-                        className="inline-flex rounded-xl glass-pill p-1 text-xs font-medium"
+                        className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs font-medium"
                         role="group"
                         aria-label="Simulation dimension"
                       >
                         <button
                           type="button"
                           onClick={() => setVizDim('2d')}
-                          className={`px-2.5 py-1 rounded-lg transition-all duration-150 ${
+                          className={`px-2.5 py-1 rounded-md transition-colors duration-150 ${
                             vizDim === '2d'
-                              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-xs border border-[var(--border-hairline)]'
+                              ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                           }`}
                         >
-                          2D View
+                          2D
                         </button>
                         <button
                           type="button"
                           onClick={() => setVizDim('3d')}
-                          className={`px-2.5 py-1 rounded-lg transition-all duration-150 ${
+                          className={`px-2.5 py-1 rounded-md transition-colors duration-150 ${
                             vizDim === '3d'
-                              ? 'bg-[var(--surface-elevated)] text-[var(--text-primary)] shadow-xs border border-[var(--border-hairline)]'
+                              ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                           }`}
                         >
-                          3D Space
+                          3D
                         </button>
                       </div>
                     )}
                   </div>
 
-                  {/* Minimalist Representation Decoder Pill */}
-                  {showVisualDecoder && (
-                    <div className="p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs space-y-1.5">
-                      <p className="text-[var(--text-primary)] leading-relaxed">
-                        <strong className="text-[var(--accent)]">What you are seeing:</strong>{' '}
-                        {deepDive.representation.whatItShows}
-                      </p>
-                      <p className="text-[var(--text-secondary)] leading-relaxed">
-                        <strong className="text-[var(--sage)]">How to connect to ML:</strong>{' '}
-                        {deepDive.representation.mlConnection}
-                      </p>
+                  {/* Concise optional caption instead of duplicate big box */}
+                  {showVisualCue && (
+                    <div className="px-3 py-2.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] leading-relaxed">
+                      {deepDive.representation.whatItShows}
                     </div>
+                  )}
+
+                  {!concept.dynamicSim && proofSteps.length > 0 && (
+                    <VisualProofScrubber
+                      steps={proofSteps}
+                      activeStep={activeProofStep}
+                      isCustomParams={proofParamsCustom}
+                      onSelectStep={handleSelectProofStep}
+                    />
                   )}
 
                   {concept.dynamicSim ? (
@@ -762,25 +908,40 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       vizType={concept.vizType}
                       conceptTitle={concept.title}
                       params={simParams}
-                      onParamsChange={(next) =>
-                        setSimParams(clampSimParams(concept.vizType, next, simParams))
-                      }
+                      onParamsChange={(next) => {
+                        setSimParams(clampSimParams(concept.vizType, next, simParams));
+                        if (activeProofStep !== null) setProofParamsCustom(true);
+                      }}
                       onApplyPreset={(pid) => {
                         handleApplyPreset(pid);
+                        setProofParamsCustom(true);
                       }}
-                      onReset={() => setSimParams(getDefaultSimParams(concept.vizType))}
+                      onReset={() => {
+                        setSimParams(getDefaultSimParams(concept.vizType));
+                        setActiveProofStep(null);
+                        setProofParamsCustom(false);
+                      }}
+                      mission={activeMission}
+                      missionCompleted={isMissionDone}
+                      onMissionComplete={handleLabMissionVerified}
                     />
                   ) : (
                     <CanvasVisualizer
                       vizType={concept.vizType}
                       params={simParams}
-                      onParamsChange={(next) =>
-                        setSimParams(clampSimParams(concept.vizType, next, simParams))
-                      }
+                      onParamsChange={(next) => {
+                        setSimParams(clampSimParams(concept.vizType, next, simParams));
+                        if (activeProofStep !== null) setProofParamsCustom(true);
+                      }}
                       onApplyPreset={(pid) => {
                         handleApplyPreset(pid);
+                        setProofParamsCustom(true);
                       }}
-                      onReset={() => setSimParams(getDefaultSimParams(concept.vizType))}
+                      onReset={() => {
+                        setSimParams(getDefaultSimParams(concept.vizType));
+                        setActiveProofStep(null);
+                        setProofParamsCustom(false);
+                      }}
                       mission={activeMission}
                       missionCompleted={isMissionDone}
                       onMissionComplete={handleLabMissionVerified}
@@ -791,7 +952,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
             </section>
           )}
 
-          {/* TAB 2: BEHIND THE CODE (X-RAY) + PRACTICE + NOTES */}
+          {/* TAB 2: CODE X-RAY, PRACTICE & NOTES */}
           {activeTab === 2 && (
             <section
               id="workspace-panel-2"
@@ -799,8 +960,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               aria-labelledby="workspace-tab-2"
               className="view-fade space-y-5"
             >
-              <div className="rounded-2xl glass-panel p-6 space-y-4">
-                <h2 className="text-lg font-semibold text-[var(--text-primary)]">
+              <div className="rounded-xl glass-panel p-5 space-y-4">
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">
                   Equation → NumPy Code X-Ray
                 </h2>
                 <EquationCodeXRay
@@ -809,8 +970,30 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 />
               </div>
 
+              {bugChallenge && (
+                <SpotTheBugCard
+                  challenge={bugChallenge}
+                  onAttempt={({ correct, chosenLine }) => {
+                    recordAttemptDomino(concept.id, concept.prereqs, correct, correct ? 1.0 : 0.9);
+                    if (!correct) {
+                      void recordMistake({
+                        conceptId: concept.id,
+                        rootId: bugChallenge.rootId,
+                        question: `Spot the Bug (${bugChallenge.title}): picked line ${chosenLine}`,
+                        chosenOption: bugChallenge.codeLines[chosenLine - 1] ?? `Line ${chosenLine}`,
+                        correctOption: bugChallenge.codeLines[bugChallenge.bugLine - 1] ?? '',
+                        thinkingError: bugChallenge.fixExplanation,
+                        probableAssumption: bugChallenge.probableAssumption,
+                      });
+                    } else {
+                      showToast('Bug caught · Understanding updated');
+                    }
+                  }}
+                />
+              )}
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div className="lg:col-span-7 rounded-2xl glass-panel p-6 space-y-4">
+                <div className="lg:col-span-7 rounded-xl glass-panel p-5 space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <h2 className="text-base font-semibold text-[var(--text-primary)]">
                       Guided Reasoning Check
@@ -819,22 +1002,22 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       type="button"
                       onClick={() => setHintsRevealed((h) => Math.min(3, h + 1))}
                       disabled={hintsRevealed >= 3}
-                      className="h-8 px-3 rounded-xl glass-pill hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
+                      className="h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
                     >
-                      {hintsRevealed >= 3 ? '3/3 hints' : `Hint (${hintsRevealed}/3)`}
+                      {hintsRevealed >= 3 ? 'All 3 hints shown' : `Reveal hint (${hintsRevealed}/3)`}
                     </button>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs sm:text-sm text-[var(--text-primary)] leading-relaxed">
+                  <div className="p-3.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs sm:text-[13px] text-[var(--text-primary)] leading-relaxed">
                     <MathRichText text={practice.prompt} />
                   </div>
 
                   {hintsRevealed > 0 && (
-                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    <div className="space-y-2">
                       {practice.hints.slice(0, hintsRevealed).map((hint, idx) => (
                         <div
                           key={idx}
-                          className="p-3 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs text-[var(--text-primary)] leading-relaxed"
+                          className="p-3 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent-border)] text-xs text-[var(--text-primary)] leading-relaxed"
                         >
                           <MathRichText text={hint} />
                         </div>
@@ -842,7 +1025,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     </div>
                   )}
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     <label htmlFor="practice-response" className="sr-only">
                       Your reasoning or derivation
                     </label>
@@ -851,53 +1034,54 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       rows={3}
                       value={practiceInput}
                       onChange={(e) => setPracticeInput(e.target.value)}
-                      placeholder="Test your understanding in your own words…"
-                      className="w-full p-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-xs text-[var(--text-primary)]"
+                      placeholder="Write your reasoning in your own words…"
+                      className="w-full p-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
                     />
                     <div className="flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         disabled={practiceInput.trim().length < 4}
-                        onClick={() => {
-                          setTutorOpen(true);
-                          setPendingTutorPrompt(
+                        onClick={() =>
+                          askTutor(
                             `Review my reasoning on this practice question ("${practice.prompt}"): ${practiceInput.trim()}`
-                          );
-                        }}
-                        className="inline-flex items-center gap-2 h-9 px-4 rounded-xl tactile-cta disabled:opacity-50 text-xs font-medium"
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                       >
                         <span>Verify with AI Tutor</span>
                       </button>
                       {hintsRevealed >= 3 && (
-                        <span className="text-xs text-[var(--text-secondary)]">
-                          Takeaway: <MathRichText text={practice.answer} />
+                        <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                          <strong className="text-[var(--text-primary)]">Takeaway:</strong>{' '}
+                          <MathRichText text={practice.answer} />
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 rounded-2xl glass-panel p-6 space-y-3 flex flex-col justify-between">
+                <div className="lg:col-span-5 rounded-xl glass-panel p-5 space-y-3 flex flex-col justify-between">
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
+                      {/* Fix: removed literal $LaTeX$ text bug */}
                       <h3 className="text-base font-semibold text-[var(--text-primary)]">
-                        Personal Note ($LaTeX$)
+                        Personal Note <span className="font-normal text-xs text-[var(--text-faint)]">(supports LaTeX)</span>
                       </h3>
                       <button
                         type="button"
                         disabled={savingNote}
                         onClick={() => void handleSaveNote()}
-                        className="h-8 px-3.5 rounded-xl glass-pill hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium"
+                        className="h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium"
                       >
-                        {savingNote ? 'Saving…' : 'Save'}
+                        {savingNote ? 'Saving…' : 'Save note'}
                       </button>
                     </div>
                     <textarea
-                      rows={4}
+                      rows={5}
                       value={noteDraft}
                       onChange={(e) => setNoteDraft(e.target.value)}
-                      placeholder="Your key mathematical takeaway…"
-                      className="w-full p-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-elevated)] text-xs text-[var(--text-primary)]"
+                      placeholder="Key takeaway, intuition, or formula (e.g. $\nabla L = X^T(Xw-y)$)…"
+                      className="w-full p-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
                     />
                     {noteError && (
                       <p role="alert" className="text-xs text-[var(--crimson)]">
@@ -906,7 +1090,10 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     )}
                   </div>
                   {noteDraft.trim().includes('$') && (
-                    <div className="p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]">
+                    <div className="p-3 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-faint)] mb-1">
+                        Preview
+                      </div>
                       <MathRichText text={noteDraft} />
                     </div>
                   )}
@@ -915,7 +1102,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
             </section>
           )}
 
-          {/* TAB 3: HORIZONTAL SCROLL LINEAGE & CURATED SOURCES */}
+          {/* TAB 3: LINEAGE & SOURCES */}
           {activeTab === 3 && (
             <section
               id="workspace-panel-3"
@@ -924,7 +1111,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               className="view-fade space-y-5"
             >
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="rounded-2xl glass-panel p-5 space-y-3">
+                <div className="rounded-xl glass-panel p-5 space-y-3">
                   <h2 className="text-sm font-semibold text-[var(--terra)]">
                     Math Roots ({concept.prereqs.length})
                   </h2>
@@ -933,7 +1120,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       Foundational root concept — starts from first principles.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    <div className="space-y-2">
                       {concept.prereqs.map((pid) => {
                         const root = CONCEPT_MAP[pid];
                         if (!root) return null;
@@ -941,11 +1128,11 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                           <Link
                             key={pid}
                             href={`/concept/${pid}`}
-                            className="block p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--terra-border)] transition-colors space-y-1"
+                            className="block p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 hover:border-[var(--terra-border)] transition-colors space-y-1"
                           >
                             <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
                               <span>{root.title}</span>
-                              <span className="font-mono text-[11px] text-[var(--terra)]">
+                              <span className="font-mono text-[11px] text-[var(--terra)] shrink-0 ml-2">
                                 Sem {root.sem} →
                               </span>
                             </div>
@@ -959,7 +1146,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   )}
                 </div>
 
-                <div className="rounded-2xl glass-panel p-5 space-y-3">
+                <div className="rounded-xl glass-panel p-5 space-y-3">
                   <h2 className="text-sm font-semibold text-[var(--sage)]">
                     Unlocks in ML ({downstreamIds.length})
                   </h2>
@@ -968,19 +1155,42 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       Frontier ML capstone topic.
                     </p>
                   ) : (
-                    <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    <div className="space-y-2">
                       {downstreamIds.map((cid) => {
                         const child = CONCEPT_MAP[cid];
                         if (!child) return null;
+                        const childLock = getConceptLockState(child, CONCEPTS, progress, { isAdmin });
+                        if (childLock.locked) {
+                          return (
+                            <div
+                              key={cid}
+                              aria-disabled="true"
+                              className="block p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/50 opacity-75 space-y-1"
+                            >
+                              <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
+                                <span className="inline-flex items-center gap-1.5 min-w-0">
+                                  <Lock className="w-3.5 h-3.5 text-[var(--text-faint)] shrink-0" strokeWidth={1.75} />
+                                  <span className="truncate">{child.title}</span>
+                                </span>
+                                <span className="font-mono text-[10px] text-[var(--text-faint)] shrink-0 ml-2">
+                                  Sem {child.sem} · Locked
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-[var(--text-faint)]">
+                                Complete Sem {childLock.blockingSem} to unlock
+                              </div>
+                            </div>
+                          );
+                        }
                         return (
                           <Link
                             key={cid}
                             href={`/concept/${cid}`}
-                            className="block p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--sage-border)] transition-colors space-y-1"
+                            className="block p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 hover:border-[var(--sage-border)] transition-colors space-y-1"
                           >
                             <div className="flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
                               <span>{child.title}</span>
-                              <span className="font-mono text-[11px] text-[var(--sage)]">
+                              <span className="font-mono text-[11px] text-[var(--sage)] shrink-0 ml-2">
                                 Sem {child.sem} →
                               </span>
                             </div>
@@ -995,25 +1205,25 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 </div>
               </div>
 
-              <div className="rounded-2xl glass-panel p-5 space-y-3">
+              <div className="rounded-xl glass-panel p-5 space-y-3">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                  References
+                  Curated References ({concept.resources.length})
                 </h2>
-                <div className="flex items-stretch gap-3 overflow-x-auto scroll-strip pb-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {concept.resources.map((res) => (
                     <a
                       key={res.url + res.ref}
                       href={isSafeHttpsUrl(res.url) ? res.url : '#'}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-w-[260px] max-w-[300px] shrink-0 p-3.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] transition-colors flex flex-col justify-between gap-2"
+                      className="p-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 hover:border-[var(--accent-border)] transition-colors flex flex-col justify-between gap-2"
                     >
                       <div className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[10px] font-medium text-[var(--accent)]">
                             {res.type}
                           </span>
-                          <ExternalLink className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.75} />
+                          <ExternalLink className="w-3.5 h-3.5 text-[var(--text-faint)]" strokeWidth={1.75} />
                         </div>
                         <div className="text-xs font-semibold text-[var(--text-primary)]">
                           {res.source}
@@ -1028,23 +1238,33 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           )}
 
           {/* Clean Footer Progression Bar */}
-          {nextConcept && (
-            <div className="rounded-2xl glass-panel px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs">
-                <span className="text-[var(--text-secondary)]">Up next:</span>{' '}
-                <strong className="font-semibold text-[var(--text-primary)]">
-                  Sem {nextConcept.sem} · {nextConcept.title}
-                </strong>
+          {nextConcept && (() => {
+            const nextLock = getConceptLockState(nextConcept, CONCEPTS, progress, { isAdmin });
+            return (
+              <div className="rounded-xl glass-panel px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs">
+                  <span className="text-[var(--text-faint)]">Up next:</span>{' '}
+                  <strong className="font-semibold text-[var(--text-primary)]">
+                    Sem {nextConcept.sem} · {nextConcept.title}
+                  </strong>
+                </div>
+                {nextLock.locked ? (
+                  <span className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-faint)] text-xs font-medium">
+                    <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Finish Sem {nextLock.blockingSem} to unlock</span>
+                  </span>
+                ) : (
+                  <Link
+                    href={`/concept/${nextConcept.id}`}
+                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)] text-xs font-medium transition-colors"
+                  >
+                    <span>Continue</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+                  </Link>
+                )}
               </div>
-              <Link
-                href={`/concept/${nextConcept.id}`}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl glass-pill hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-              </Link>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Collapsible Workspace-Level Tutor Drawer */}
@@ -1064,24 +1284,24 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
         )}
       </div>
 
-      {/* Understanding Calibration Modal (Automatically tunes depth & prerequisite links) */}
+      {/* Understanding Calibration Modal */}
       {readinessOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={`Understanding Check for ${concept.title}`}
-          className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setReadinessOpen(false);
           }}
         >
-          <div className="view-fade glass-panel bg-[var(--surface-elevated)] border border-[var(--border-strong)] rounded-2xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-6 space-y-5">
+          <div className="popover-enter bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl rounded-xl max-w-2xl w-full max-h-[88dvh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-0.5">
-                <span className="text-xs font-mono text-[var(--accent)]">
+                <span className="text-[11px] font-medium text-[var(--accent)]">
                   Adaptive Understanding Calibration
                 </span>
-                <h2 className="text-xl font-semibold text-[var(--text-primary)]">
+                <h2 className="text-lg font-semibold text-[var(--text-primary)]">
                   {concept.title}
                 </h2>
               </div>
@@ -1089,23 +1309,34 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 type="button"
                 aria-label="Close calibration check"
                 onClick={() => setReadinessOpen(false)}
-                className="p-2 rounded-xl text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
+                className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
 
+            {quizSubmitted && quizScore !== null && (
+              <div className="p-3.5 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Score: {quizScore}/{quiz.length} ({Math.round((quizScore / Math.max(1, quiz.length)) * 100)}%)
+                </span>
+                <span className="font-mono text-[11px] text-[var(--sage)]">
+                  Profile: {quizTierLabel ?? getReadinessProfile(selfLevel, quizScore).label}
+                </span>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl glass-pill">
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
                 {(['beginner', 'intermediate', 'expert'] as const).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
                     onClick={() => setSelfLevel(lvl)}
-                    className={`px-3 py-1 rounded-lg text-xs font-medium capitalize ${
+                    className={`px-3 py-1 rounded-md text-xs font-medium capitalize ${
                       selfLevel === lvl
-                        ? 'bg-[var(--surface-elevated)] text-[var(--accent)] shadow-xs border border-[var(--border-hairline)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        ? 'bg-[var(--surface)] text-[var(--accent)] shadow-2xs border border-[var(--border-hairline)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                     }`}
                   >
                     {lvl}
@@ -1117,23 +1348,23 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 type="button"
                 disabled={quizLoading}
                 onClick={() => void fetchFreshAdaptiveQuiz(quizSeed + 1)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl glass-pill hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${quizLoading ? 'animate-spin' : ''}`}
                   strokeWidth={1.75}
                 />
-                <span>{quizLoading ? 'Generating…' : 'New Set'}</span>
+                <span>{quizLoading ? 'Generating…' : 'New set'}</span>
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="space-y-3">
               {quiz.map((q, qIdx) => {
                 const chosen = quizAnswers[qIdx];
                 return (
                   <div
                     key={q.q}
-                    className="p-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)] space-y-3"
+                    className="p-4 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 space-y-2.5"
                   >
                     <div className="text-xs font-medium text-[var(--text-primary)]">
                       {qIdx + 1}. <MathRichText text={q.q} />
@@ -1151,14 +1382,14 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                             onClick={() =>
                               setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))
                             }
-                            className={`text-left px-3 py-2 rounded-xl border text-xs transition-colors ${
+                            className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
                               isRight
                                 ? 'bg-[var(--sage-soft)] border-[var(--sage)] text-[var(--text-primary)]'
                                 : isWrong
                                   ? 'bg-[var(--crimson-soft)] border-[var(--crimson)] text-[var(--text-primary)]'
                                   : isPicked
                                     ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                                    : 'bg-[var(--surface-elevated)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                                    : 'bg-[var(--surface)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                             }`}
                           >
                             <MathRichText text={opt} />
@@ -1167,7 +1398,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       })}
                     </div>
                     {quizSubmitted && (
-                      <p className="text-xs text-[var(--text-secondary)] pt-1">
+                      <p className="text-xs text-[var(--text-secondary)] pt-0.5">
                         <MathRichText text={q.explain} />
                       </p>
                     )}
@@ -1176,11 +1407,11 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               })}
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--border-hairline)]">
+            <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-[var(--border-hairline)]">
               <button
                 type="button"
                 onClick={() => setReadinessOpen(false)}
-                className="h-9 px-4 rounded-xl glass-pill text-xs font-medium text-[var(--text-primary)]"
+                className="h-9 px-3.5 rounded-lg border border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)]"
               >
                 Close
               </button>
@@ -1189,9 +1420,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   type="button"
                   disabled={Object.keys(quizAnswers).length < quiz.length}
                   onClick={() => void handleSubmitReadiness()}
-                  className="h-9 px-4 rounded-xl tactile-cta disabled:opacity-50 text-xs font-medium"
+                  className="h-9 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                 >
-                  Calibrate my workspace
+                  Calibrate workspace
                 </button>
               )}
             </div>

@@ -2,19 +2,27 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, RotateCcw, Zap } from 'lucide-react';
+import { ArrowRight, CheckCircle2, RotateCcw, X, Zap } from 'lucide-react';
 import { CONCEPT_MAP, CONCEPTS } from '@/data/concepts';
+import { getConceptLockState } from '@/lib/semesterLock';
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
 import { computeNextReview, createInitialReviewState } from '@/lib/spacedRepetition';
-import {
-  getDailyLifeExample,
-  getRecommendedMode,
-} from '@/lib/masteryModel';
+import { getDailyLifeExample, getRecommendedMode } from '@/lib/masteryModel';
 import type { QuizQuestion } from '@/lib/types';
 
-export function DailyCheckCard() {
+interface DailyCheckCardProps {
+  /** Optional controlled open state so parent can expand quiz across full width */
+  expanded?: boolean;
+  onExpandedChange?: (open: boolean) => void;
+}
+
+export function DailyCheckCard({
+  expanded,
+  onExpandedChange,
+}: DailyCheckCardProps = {}) {
   const {
+    user,
     weakQueue,
     progress,
     mistakes,
@@ -23,16 +31,27 @@ export function DailyCheckCard() {
     resolveWeakPrerequisite,
     showToast,
   } = usePortal();
+  const isAdmin = user?.role === 'admin';
 
   const targetConcept = useMemo(() => {
+    const isUnlocked = (c: (typeof CONCEPTS)[number]) =>
+      !getConceptLockState(c, CONCEPTS, progress, { isAdmin }).locked;
     const firstWeak = weakQueue[0]?.rootId ? CONCEPT_MAP[weakQueue[0].rootId] : null;
-    if (firstWeak) return firstWeak;
-    const firstRefresh = CONCEPTS.find((c) => progress[c.id] === 'refresh');
+    if (firstWeak && isUnlocked(firstWeak)) return firstWeak;
+    const firstRefresh = CONCEPTS.find((c) => progress[c.id] === 'refresh' && isUnlocked(c));
     if (firstRefresh) return firstRefresh;
+    const firstUnfinished = CONCEPTS.find((c) => progress[c.id] !== 'solid' && isUnlocked(c));
+    if (firstUnfinished) return firstUnfinished;
     return CONCEPTS.find((c) => c.id === 'matrices') ?? CONCEPTS[0];
-  }, [weakQueue, progress]);
+  }, [weakQueue, progress, isAdmin]);
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = expanded ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onExpandedChange) onExpandedChange(next);
+    else setInternalOpen(next);
+  };
+
   const [loading, setLoading] = useState(false);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -62,7 +81,15 @@ export function DailyCheckCard() {
         }),
       });
       const data = (await res.json()) as { questions?: QuizQuestion[] };
+      if (!res.ok) {
+        showToast('Could not generate check right now. Try again shortly.');
+        setQuestions([]);
+        return;
+      }
       setQuestions(data.questions ?? []);
+    } catch {
+      showToast('Network error while generating check. Try again when connected.');
+      setQuestions([]);
     } finally {
       setLoading(false);
     }
@@ -97,15 +124,15 @@ export function DailyCheckCard() {
   }
 
   return (
-    <div className="rounded-2xl glass-panel p-4 flex flex-col justify-between gap-4">
+    <div className="rounded-xl glass-panel p-4 sm:p-5 h-full flex flex-col justify-between gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0 mt-0.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
             <Zap className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-mono text-[var(--amber)]">
-              3-Minute Adaptive Check · {weakQueue[0] ? 'Priority weak root' : 'Spaced recall'}
+            <div className="text-[11px] font-medium text-[var(--amber)]">
+              3-Minute Adaptive Check · {weakQueue[0] ? 'Priority gap' : 'Spaced recall'}
             </div>
             <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
               <Link
@@ -114,24 +141,34 @@ export function DailyCheckCard() {
               >
                 {targetConcept.title}
               </Link>{' '}
-              <span className="font-mono text-xs font-normal text-[var(--text-secondary)]">
-                (Sem {targetConcept.sem})
+              <span className="font-mono text-[11px] font-normal text-[var(--text-faint)]">
+                Sem {targetConcept.sem}
               </span>
             </div>
           </div>
         </div>
+
         <button
           type="button"
           onClick={() => (open ? setOpen(false) : void startCheck())}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl glass-pill hover:border-[var(--amber-border)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 shrink-0"
+          className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:border-[var(--amber-border)] hover:bg-[var(--amber-soft)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 shrink-0"
         >
-          <span>{open ? 'Hide check' : 'Start 3-min check'}</span>
-          {!open && <ArrowRight className="w-3.5 h-3.5 text-[var(--amber)]" strokeWidth={1.75} />}
+          {open ? (
+            <>
+              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Close</span>
+            </>
+          ) : (
+            <>
+              <span>Start check</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[var(--amber)]" strokeWidth={1.75} />
+            </>
+          )}
         </button>
       </div>
 
       {open && (
-        <div className="view-fade pt-3 border-t border-[var(--border-hairline)] space-y-4">
+        <div className="view-fade pt-4 border-t border-[var(--border-hairline)] space-y-4">
           {loading ? (
             <p className="text-xs text-[var(--text-secondary)]">
               Generating 3 adaptive questions…
@@ -143,7 +180,7 @@ export function DailyCheckCard() {
                   const chosen = answers[qIdx];
                   return (
                     <div key={qIdx} className="space-y-2">
-                      <div className="text-xs font-medium text-[var(--text-primary)]">
+                      <div className="text-xs sm:text-[13px] font-medium text-[var(--text-primary)]">
                         {qIdx + 1}. <MathRichText text={q.q} />
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -157,14 +194,14 @@ export function DailyCheckCard() {
                               type="button"
                               disabled={submitted}
                               onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
-                              className={`text-left px-3 py-2 rounded-xl border text-xs transition-colors duration-150 ${
+                              className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors duration-150 ${
                                 isRight
                                   ? 'bg-[var(--sage-soft)] border-[var(--sage)] text-[var(--text-primary)]'
                                   : isWrong
                                     ? 'bg-[var(--crimson-soft)] border-[var(--crimson)] text-[var(--text-primary)]'
                                     : isPicked
                                       ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                                      : 'bg-[var(--surface-elevated)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
+                                      : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                               }`}
                             >
                               <MathRichText text={opt} />
@@ -173,7 +210,7 @@ export function DailyCheckCard() {
                         })}
                       </div>
                       {submitted && (
-                        <p className="text-xs text-[var(--text-secondary)]">
+                        <p className="text-xs text-[var(--text-secondary)] pl-1">
                           <MathRichText text={q.explain} />
                         </p>
                       )}
@@ -181,8 +218,9 @@ export function DailyCheckCard() {
                   );
                 })}
               </div>
+
               {submitted && (
-                <div className="p-3.5 rounded-xl bg-[var(--sage-soft)] border border-[var(--sage-border)] space-y-1.5 text-xs">
+                <div className="p-3.5 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] space-y-1.5 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-[var(--text-primary)]">
                       Intuition &amp; ML Takeaway
@@ -204,12 +242,13 @@ export function DailyCheckCard() {
                   </Link>
                 </div>
               )}
+
               <div className="flex items-center justify-end gap-2">
                 {submitted ? (
                   <button
                     type="button"
                     onClick={() => void startCheck()}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl glass-pill text-xs font-medium text-[var(--text-primary)]"
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-primary)]"
                   >
                     <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>New check</span>
@@ -219,7 +258,7 @@ export function DailyCheckCard() {
                     type="button"
                     disabled={Object.keys(answers).length < questions.length}
                     onClick={handleSubmit}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl tactile-cta disabled:opacity-50 text-xs font-medium"
+                    className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Check answers</span>

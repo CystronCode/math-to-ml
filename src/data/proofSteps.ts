@@ -1,0 +1,291 @@
+import type { ProofStep, VizType } from '@/lib/types';
+
+export const PROOF_STEPS_BY_VIZ: Record<VizType, ProofStep[]> = {
+  gd: [
+    {
+      step: 1,
+      title: 'Start uphill',
+      latex: 'L(w_0) = \\tfrac{1}{2} a w_0^2',
+      explanation: 'At $w_0 = -2.4$, loss is high and the slope $a w_0$ is steep and negative.',
+      simParams: { lr: 0.35, curvatureA: 1.0, momentum: 0.0, startW: -2.4, steps: 10 },
+    },
+    {
+      step: 2,
+      title: 'Smooth descent',
+      latex: 'w_{t+1} = w_t - \\eta a w_t = (1 - \\eta a) w_t',
+      explanation: 'When $\\eta a < 1$, each step multiplies error by a positive fraction and shrinks cleanly to zero.',
+      simParams: { lr: 0.5, curvatureA: 1.0, momentum: 0.0, startW: -2.4, steps: 12 },
+    },
+    {
+      step: 3,
+      title: 'Critical bounce',
+      latex: '1 < \\eta a < 2 \\implies |1 - \\eta a| < 1',
+      explanation: 'Past $\\eta = 1/a$, updates overshoot across the valley walls yet still damp down.',
+      simParams: { lr: 1.65, curvatureA: 1.0, momentum: 0.0, startW: -2.0, steps: 12 },
+    },
+    {
+      step: 4,
+      title: 'Stability breach',
+      latex: '\\eta > \\frac{2}{a} \\implies |1 - \\eta a| > 1',
+      explanation: 'Crossing the exact threshold $2/a$ amplifies error every step until loss explodes.',
+      simParams: { lr: 1.6, curvatureA: 1.5, momentum: 0.0, startW: -1.4, steps: 10 },
+    },
+  ],
+  dot: [
+    {
+      step: 1,
+      title: 'Aligned vectors',
+      latex: 'a \\cdot b = \\|a\\|_2 \\|b\\|_2 \\cos(20^\\circ) > 0',
+      explanation: 'Small angle $\\theta$ casts a long positive shadow of $b$ onto $a$.',
+      simParams: { angle: 20, magA: 1.4, magB: 1.2 },
+    },
+    {
+      step: 2,
+      title: 'Orthogonal zero',
+      latex: '\\theta = 90^\\circ \\implies a \\cdot b = 0',
+      explanation: 'At $90^\\circ$, the projection collapses to a point regardless of vector length.',
+      simParams: { angle: 90, magA: 1.6, magB: 1.4 },
+    },
+    {
+      step: 3,
+      title: 'Opposite penalty',
+      latex: '\\theta = 155^\\circ \\implies \\cos(\\theta) < 0',
+      explanation: 'Vectors pointing apart yield negative similarity scores.',
+      simParams: { angle: 155, magA: 1.3, magB: 1.3 },
+    },
+  ],
+  linear_transform: [
+    {
+      step: 1,
+      title: 'Identity basis',
+      latex: 'A = I = \\begin{bmatrix} 1 & 0 \\\\ 0 & 1 \\end{bmatrix}',
+      explanation: 'The unit circle and basis vectors $e_1, e_2$ sit untouched with $\\det(A) = 1$.',
+      simParams: { a11: 1.0, a12: 0.0, a21: 0.0, a22: 1.0 },
+    },
+    {
+      step: 2,
+      title: 'Anisotropic stretch',
+      latex: '\\det(A) = \\sigma_1 \\sigma_2 = 1.8 \\times 0.6',
+      explanation: 'Scaling axes turns the unit circle into an ellipse whose area equals $|\\det(A)|$.',
+      simParams: { a11: 1.8, a12: 0.0, a21: 0.0, a22: 0.6 },
+    },
+    {
+      step: 3,
+      title: 'Rank-1 collapse',
+      latex: '\\det(A) = a_{11}a_{22} - a_{12}a_{21} = 0',
+      explanation: 'Dependent columns squash 2D space onto a 1D line — information is permanently lost.',
+      simParams: { a11: 1.2, a12: 0.6, a21: 0.8, a22: 0.4 },
+    },
+  ],
+  pca: [
+    {
+      step: 1,
+      title: 'Elongated cloud',
+      latex: 'u^\\top \\Sigma u,\\quad \\|u\\|_2 = 1',
+      explanation: 'The centered cloud stretches mostly along $\\theta^* = 32^\\circ$ with small perpendicular noise.',
+      simParams: { pcaAngle: 32, trueAngle: 32, noiseSpread: 0.35, signalSpread: 2.0 },
+    },
+    {
+      step: 2,
+      title: 'Suboptimal tilt',
+      latex: '\\operatorname{Var}(Xu) < \\lambda_{\\max}',
+      explanation: 'Tilting $u$ away from $\\theta^*$ widens residual drop lines and loses captured signal.',
+      simParams: { pcaAngle: 76, trueAngle: 32, noiseSpread: 0.35, signalSpread: 2.0 },
+    },
+    {
+      step: 3,
+      title: 'Orthogonal loss',
+      latex: '\\theta \\approx \\theta^* + 90^\\circ \\implies \\operatorname{Var}(Xu) \\approx \\lambda_{\\min}',
+      explanation: 'Projecting perpendicular to PC1 discards the main structure and keeps only noise.',
+      simParams: { pcaAngle: 122, trueAngle: 32, noiseSpread: 0.35, signalSpread: 2.0 },
+    },
+  ],
+  distribution: [
+    {
+      step: 1,
+      title: 'Zero divergence',
+      latex: 'p = q \\implies D_{\\text{KL}}(p \\| q) = 0',
+      explanation: 'When $\\mu_q = \\mu_p$ and $\\sigma_q = \\sigma_p$, overlap is complete and surprise vanishes.',
+      simParams: { meanP: 0.0, stdP: 0.8, meanQ: 0.0, stdQ: 0.8 },
+    },
+    {
+      step: 2,
+      title: 'Quadratic mean shift',
+      latex: 'D_{\\text{KL}} \\propto \\frac{(\\mu_p - \\mu_q)^2}{2\\sigma_q^2}',
+      explanation: 'Shifting $\\mu_q$ away from $\\mu_p$ grows KL divergence quadratically with the gap.',
+      simParams: { meanP: -0.4, stdP: 0.7, meanQ: 1.2, stdQ: 0.8 },
+    },
+    {
+      step: 3,
+      title: 'Overconfident tail penalty',
+      latex: '\\sigma_q \\ll \\sigma_p \\implies \\frac{\\sigma_p^2}{2\\sigma_q^2} \\to \\infty',
+      explanation: 'A narrow model $q$ assigns tiny probability to real tails of $p$, spiking KL massively.',
+      simParams: { meanP: 0.0, stdP: 1.3, meanQ: 0.4, stdQ: 0.4 },
+    },
+  ],
+  activation: [
+    {
+      step: 1,
+      title: 'Active center',
+      latex: "\\sigma'(0) = 0.5(1 - 0.5) = 0.25",
+      explanation: 'Even at its steepest point $z = 0$, Sigmoid shrinks gradients by $4\\times$ per layer.',
+      simParams: { inputZ: 0.0, depth: 8, leak: 0.05 },
+    },
+    {
+      step: 2,
+      title: 'Saturated tail',
+      latex: "\\lim_{|z|\\to\\infty} \\sigma'(z) = 0",
+      explanation: 'At $z = 4.2$, Sigmoid flattens near $1$ while ReLU retains slope $1$.',
+      simParams: { inputZ: 4.2, depth: 10, leak: 0.05 },
+    },
+    {
+      step: 3,
+      title: 'Leaky rescue',
+      latex: "\\text{LeakyReLU}'(z < 0) = \\alpha > 0",
+      explanation: 'Raising $\\alpha$ above $0$ keeps negative inputs alive instead of zeroing gradients.',
+      simParams: { inputZ: -2.4, depth: 10, leak: 0.15 },
+    },
+  ],
+  backprop: [
+    {
+      step: 1,
+      title: 'Vanishing product',
+      latex: '(0.25)^{12} \\approx 6 \\times 10^{-8}',
+      explanation: 'Multiplying small slopes across 12 layers wipes out early-layer updates.',
+      simParams: { depth: 12, slope: 0.25, weightNorm: 1.0, residualSkip: 0.0 },
+    },
+    {
+      step: 2,
+      title: 'Exploding product',
+      latex: '(1.35)^{10} \\approx 20.1',
+      explanation: 'When effective layer gain exceeds $1$, gradients compound upward into overflow.',
+      simParams: { depth: 10, slope: 1.0, weightNorm: 1.35, residualSkip: 0.0 },
+    },
+    {
+      step: 3,
+      title: 'Residual highway',
+      latex: 'g + (1-g)\\,|f\'|\\,\\|W\\| \\approx 1',
+      explanation: 'An additive skip connection ($g = 0.8$) stabilizes gradient norm across 18 layers.',
+      simParams: { depth: 18, slope: 0.35, weightNorm: 1.0, residualSkip: 0.8 },
+    },
+  ],
+  softmax: [
+    {
+      step: 1,
+      title: 'Calibrated distribution',
+      latex: 'p_i = \\frac{e^{z_i - z_{\\max}}}{\\sum_j e^{z_j - z_{\\max}}}',
+      explanation: 'At $T = 1$, logit margins convert smoothly into calibrated class probabilities.',
+      simParams: { temp: 1.0, logitPeak: 2.4, logitRival: 1.2 },
+    },
+    {
+      step: 2,
+      title: 'Low-T sharpening',
+      latex: 'T \\to 0 \\implies p \\to \\operatorname{one\\_hot}(\\arg\\max z)',
+      explanation: 'Cooling temperature to $0.3$ concentrates nearly all probability on the top token.',
+      simParams: { temp: 0.3, logitPeak: 2.4, logitRival: 1.4 },
+    },
+    {
+      step: 3,
+      title: 'High-T flattening',
+      latex: 'T \\to \\infty \\implies p_i \\to \\tfrac{1}{K}',
+      explanation: 'High temperature flattens differences, producing uniform high-entropy sampling.',
+      simParams: { temp: 2.6, logitPeak: 2.4, logitRival: 1.2 },
+    },
+  ],
+  attention: [
+    {
+      step: 1,
+      title: 'Small head dimension',
+      latex: 'd_k = 4 \\implies \\sqrt{d_k} = 2',
+      explanation: 'At low dimension, unscaled and scaled attention weights behave almost identically.',
+      simParams: { dimK: 4, queryMatch: 0.5, distractor: 0.2, temp: 1.0 },
+    },
+    {
+      step: 2,
+      title: 'Wide head variance',
+      latex: '\\operatorname{Var}(q \\cdot k) = d_k = 64',
+      explanation: 'Without scaling, large dot products collapse unscaled Softmax into a frozen spike.',
+      simParams: { dimK: 64, queryMatch: 0.45, distractor: 0.25, temp: 1.0 },
+    },
+    {
+      step: 3,
+      title: 'Stabilized focus',
+      latex: '\\operatorname{Attn} = \\softmax\\!\\left(\\frac{QK^\\top}{\\sqrt{d_k}}\\right) V',
+      explanation: 'Even at $d_k = 128$, dividing by $\\sqrt{d_k}$ keeps smooth, trainable attention weights.',
+      simParams: { dimK: 128, queryMatch: 0.75, distractor: 0.35, temp: 1.0 },
+    },
+  ],
+  shapley: [
+    {
+      step: 1,
+      title: 'Absent dummy feature',
+      latex: 'x_1 = x_1\' \\implies \\phi_1 = 0',
+      explanation: 'A feature equal to its baseline adds zero marginal change and receives zero credit.',
+      simParams: { x1: 0.0, x2: 1.4, interaction: 1.5, baseline: 0.0 },
+    },
+    {
+      step: 2,
+      title: 'Positive synergy split',
+      latex: '\\phi_1 + \\phi_2 = f(x) - f(x\')',
+      explanation: 'Interaction weight $w_{12} x_1 x_2$ splits evenly between features while preserving exact sum.',
+      simParams: { x1: 1.2, x2: 1.2, interaction: 2.0, baseline: 0.0 },
+    },
+    {
+      step: 3,
+      title: 'Negative synergy',
+      latex: 'w_{12} < 0 \\implies \\phi_i \\text{ reduced fairly}',
+      explanation: 'Even when features cancel each other, efficiency $\\phi_1 + \\phi_2 = \\Delta f$ holds exactly.',
+      simParams: { x1: 1.3, x2: 1.2, interaction: -1.4, baseline: 0.0 },
+    },
+  ],
+  rl_bellman: [
+    {
+      step: 1,
+      title: 'Myopic horizon',
+      latex: '\\gamma = 0.30 \\implies \\gamma^5 \\approx 0.002',
+      explanation: 'Low $\\gamma$ erases the goal reward before it reaches the start state $s_0$.',
+      simParams: { gamma: 0.3, goalReward: 10, stepCost: 0.0 },
+    },
+    {
+      step: 2,
+      title: 'Farsighted backup',
+      latex: 'V^*(s_i) = r_s + \\gamma V^*(s_{i+1})',
+      explanation: 'Raising $\\gamma$ to $0.96$ propagates terminal reward cleanly back along the corridor.',
+      simParams: { gamma: 0.96, goalReward: 15, stepCost: -0.1 },
+    },
+    {
+      step: 3,
+      title: 'Costly path penalty',
+      latex: 'r_{\\text{step}} = -1.2',
+      explanation: 'Heavy movement cost suppresses distant state values to enforce shortest paths.',
+      simParams: { gamma: 0.8, goalReward: 8, stepCost: -1.2 },
+    },
+  ],
+  drift_fairness: [
+    {
+      step: 1,
+      title: 'Healthy baseline',
+      latex: '\\Delta\\mu \\approx 0 \\implies \\text{PSI} \\approx 0',
+      explanation: 'Training and live score distributions align closely with balanced approval rates.',
+      simParams: { threshold: 0.5, driftShift: 0.05, groupGap: 0.05 },
+    },
+    {
+      step: 2,
+      title: 'Covariate drift alert',
+      latex: '\\text{PSI} = \\sum_i (q_i - p_i)\\ln(q_i / p_i)',
+      explanation: 'Shifting live mean by $\\Delta\\mu = 1.0$ pushes PSI into the red alert zone.',
+      simParams: { threshold: 0.5, driftShift: 1.0, groupGap: 0.3 },
+    },
+    {
+      step: 3,
+      title: 'Disparity gap',
+      latex: '\\Delta_{\\text{DP}} = |P(\\hat{Y}=1|A=0) - P(\\hat{Y}=1|A=1)|',
+      explanation: 'Under a large cohort offset, a single global threshold yields unequal approval rates.',
+      simParams: { threshold: 0.65, driftShift: 0.45, groupGap: 0.9 },
+    },
+  ],
+};
+
+export function getProofStepsForViz(vizType: VizType): ProofStep[] {
+  return PROOF_STEPS_BY_VIZ[vizType] ?? [];
+}

@@ -275,7 +275,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       supabase
         .from('profiles')
         .select(
-          'display_name, semester, explanation_mode, persona, symbol_comfort, last_concept_id, setup_done, learner_memory, curated_track'
+          'display_name, semester, explanation_mode, persona, symbol_comfort, last_concept_id, setup_done, learner_memory, curated_track, role'
         )
         .eq('id', userId)
         .maybeSingle(),
@@ -301,6 +301,8 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     ]);
 
     if (profRes.data) {
+      const role = profRes.data.role === 'admin' ? 'admin' : 'student';
+      setUser((prev) => (prev && prev.id === userId ? { ...prev, role } : prev));
       const sem = Math.min(7, Math.max(1, Number(profRes.data.semester) || 5));
       const mode =
         profRes.data.explanation_mode === 'intuition' || profRes.data.explanation_mode === 'exam'
@@ -456,12 +458,13 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       const u = session?.user;
       if (u) {
         const isOAuth = u.app_metadata?.provider === 'google';
-        setUser({
+        setUser((prev) => ({
           id: u.id,
           email: u.email ?? '',
           displayName: (u.user_metadata?.display_name as string | undefined) ?? '',
           isOAuth,
-        });
+          role: prev?.id === u.id ? prev.role : undefined,
+        }));
         await loadUserWorkspace(u.id);
       } else {
         setUser(null);

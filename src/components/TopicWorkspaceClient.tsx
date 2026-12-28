@@ -49,21 +49,21 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
   ];
 
   useEffect(() => {
-    if (!loading) {
-      setStageIndex(0);
-      return;
-    }
+    if (!loading) return;
     const id = setInterval(() => {
       setStageIndex((prev) => (prev + 1) % loadingStages.length);
     }, 2800);
     return () => clearInterval(id);
   }, [loading, loadingStages.length]);
 
+  const activeStageIndex = loading ? stageIndex : 0;
+
   const generateWorkspace = useCallback(
     async (focus: 'balanced' | 'intuition' | 'code' | 'derivation', forceRegenerate: boolean) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      setStageIndex(0);
       setLoading(true);
       setError(null);
       try {
@@ -92,10 +92,13 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
         if (forceRegenerate) {
           showToast(`Customized "${data.concept.title}" for ${focus} focus`);
         }
-      } catch {
+      } catch (err) {
+        // Fix: ignore user-initiated AbortError cleanly
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') return;
         setError('Network error while generating topic workspace.');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     },
     [slug, cacheGeneratedConcept, showToast]
@@ -106,9 +109,13 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
       return;
     }
     let active = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     fetch('/api/topics/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify({
         topic: titleFromSlug(slug) || slug,
         customFocus: 'balanced',
@@ -130,7 +137,8 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
         cacheGeneratedConcept(data.concept);
         setDiagnostic(data.diagnostic ?? null);
       })
-      .catch(() => {
+      .catch((err) => {
+        if ((err instanceof Error || (typeof DOMException !== 'undefined' && err instanceof DOMException)) && err.name === 'AbortError') return;
         if (active) setError('Network error while generating topic workspace.');
       })
       .finally(() => {
@@ -138,6 +146,7 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [slug, initialConcept, generatedConcepts, cacheGeneratedConcept]);
 
@@ -145,25 +154,25 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
 
   if (loading && !concept) {
     return (
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-8 space-y-5">
+      <div className="rounded-xl glass-panel p-6 sm:p-8 max-w-2xl mx-auto my-8 space-y-4">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="inline-flex items-center gap-2 text-xs font-mono text-[var(--accent)]">
+          <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--accent)]">
             <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
-            <span>{loadingStages[stageIndex]}</span>
+            <span>{loadingStages[activeStageIndex]}</span>
           </div>
           <Link
             href="/map"
             onClick={() => abortRef.current?.abort()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
           >
             <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Cancel &amp; Back to Map</span>
+            <span>Cancel</span>
           </Link>
         </div>
-        <h1 className="text-2xl font-medium text-[var(--text-primary)]">
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">
           {titleFromSlug(slug)}
         </h1>
-        <p className="text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed">
+        <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
           Building governing KaTeX equations, daily-life analogy, verified parameterized plot,
           Hands-On Lab Mission, and synchronized NumPy snippet.
         </p>
@@ -173,15 +182,23 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
 
   if (error && !concept) {
     return (
-      <div className="rounded-xl border border-[var(--crimson-border)] bg-[var(--crimson-soft)] p-6 space-y-3 text-xs text-[var(--crimson)]">
-        <div className="font-medium">{error}</div>
-        <button
-          type="button"
-          onClick={() => void generateWorkspace(customFocus, true)}
-          className="h-9 px-4 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] font-medium"
-        >
-          Retry generation
-        </button>
+      <div className="rounded-xl border border-[var(--crimson-border)] bg-[var(--crimson-soft)] p-6 max-w-lg mx-auto my-8 space-y-3 text-xs">
+        <div className="font-semibold text-[var(--crimson)]">{error}</div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void generateWorkspace(customFocus, true)}
+            className="h-9 px-4 rounded-lg tactile-cta font-medium"
+          >
+            Retry generation
+          </button>
+          <Link
+            href="/map"
+            className="inline-flex items-center h-9 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] font-medium"
+          >
+            Back to Map
+          </Link>
+        </div>
       </div>
     );
   }
@@ -190,18 +207,18 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
 
   return (
     <div className="space-y-4">
-      {/* Dynamic Workspace Customizer & Pin Bar */}
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <div className="text-xs font-mono text-[var(--accent)]">
-            On-demand dynamic topic · Cached in your workspace
+      {/* Dynamic Workspace Customizer Bar */}
+      <div className="rounded-xl glass-panel px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <div className="text-[11px] font-medium text-[var(--accent)]">
+            On-demand dynamic topic · Cached locally
           </div>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Tailor how this lesson emphasizes intuition, NumPy shapes, or formal derivations.
+          <p className="text-xs text-[var(--text-secondary)] truncate">
+            Customize emphasis across intuition, NumPy shapes, or formal derivations.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <select
             aria-label="Customize dynamic lesson emphasis"
             value={customFocus}
@@ -210,25 +227,25 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
                 e.target.value as 'balanced' | 'intuition' | 'code' | 'derivation'
               )
             }
-            className="h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)]"
+            className="h-8 px-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-primary)]"
           >
-            <option value="balanced">Emphasis: Balanced Math + ML</option>
-            <option value="intuition">Emphasis: Plain Intuition &amp; Analogy</option>
-            <option value="code">Emphasis: NumPy Code &amp; Shapes</option>
-            <option value="derivation">Emphasis: Formal Derivation</option>
+            <option value="balanced">Balanced Math + ML</option>
+            <option value="intuition">Plain Intuition</option>
+            <option value="code">NumPy Code &amp; Shapes</option>
+            <option value="derivation">Formal Derivation</option>
           </select>
 
           <button
             type="button"
             disabled={loading}
             onClick={() => void generateWorkspace(customFocus, true)}
-            className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
               strokeWidth={1.75}
             />
-            <span>{loading ? 'Updating…' : 'Customize lesson'}</span>
+            <span>{loading ? 'Updating…' : 'Regenerate'}</span>
           </button>
 
           <button
@@ -245,10 +262,10 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
                 showToast(`Pinned "${concept.title}" to your study track`);
               }
             }}
-            className={`inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 ${
               isPinned
                 ? 'bg-[var(--sage-soft)] border-[var(--sage-border)] text-[var(--sage)]'
-                : 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]'
+                : 'tactile-cta'
             }`}
           >
             {isPinned ? (
@@ -259,7 +276,7 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
             ) : (
               <>
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Pin to My Track</span>
+                <span>Pin to Track</span>
               </>
             )}
           </button>
@@ -269,11 +286,10 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
       {diagnostic && (
         <div
           role="status"
-          className="p-3 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] text-xs text-[var(--text-primary)]"
+          className="px-4 py-2.5 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] text-xs text-[var(--text-primary)]"
         >
-          <strong className="font-medium text-[var(--amber)]">Provider diagnostic:</strong>{' '}
-          {diagnostic} Rendered verified parameterized simulation and NumPy scaffold so you can
-          keep studying immediately.
+          <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
+          {diagnostic} Showing a verified simulation and NumPy scaffold so you can continue immediately.
         </div>
       )}
 

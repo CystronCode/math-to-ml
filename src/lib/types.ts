@@ -150,6 +150,29 @@ export interface PracticeDrill {
   answer: string;
 }
 
+export interface BugChallenge {
+  id: string;
+  title: string;
+  prompt: string;
+  codeLines: string[];
+  /** 1-based line number containing the mathematical/ML bug */
+  bugLine: number;
+  hint: string;
+  fixLine: string;
+  fixExplanation: string;
+  rootId: string;
+  probableAssumption: string;
+}
+
+export interface ProofStep {
+  step: number;
+  title: string;
+  latex: string;
+  explanation: string;
+  /** Partial sim params applied when the student selects this step */
+  simParams?: Record<string, number>;
+}
+
 export interface Concept {
   id: string;
   sem: number;
@@ -172,6 +195,10 @@ export interface Concept {
   dynamicSim?: DynamicSimSpec;
   /** Optional hands-on slider verification mission */
   labMission?: SimLabMission;
+  /** Optional interactive code-debugging mini-challenge */
+  bugChallenge?: BugChallenge;
+  /** Optional step-by-step visual proof scrubber synced to simParams */
+  proofSteps?: ProofStep[];
   isDynamic?: boolean;
   supports3D?: boolean;
   requiresNumPyXRay?: boolean;
@@ -353,4 +380,5 @@ export interface AuthSessionUser {
   email: string;
   displayName: string;
   isOAuth?: boolean;
+  role?: 'student' | 'admin';
 }

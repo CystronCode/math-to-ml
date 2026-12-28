@@ -24,6 +24,94 @@ import {
 import { useVizTheme } from '@/lib/useVizTheme';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
 import { MathRichText } from '@/components/MathRichText';
+import { SimParameterCard } from '@/components/SimParameterCard';
+
+interface CanvasHandle {
+  id: string;
+  x: number;
+  y: number;
+  color: string;
+}
+
+const DRAGGABLE_VIZ = new Set<VizType>(['gd', 'dot', 'pca', 'distribution']);
+
+function getInteractiveHandles(
+  vizType: VizType,
+  w: number,
+  h: number,
+  params: Record<string, number>,
+  palette: ReturnType<typeof useVizTheme>
+): CanvasHandle[] {
+  if (vizType === 'gd') {
+    const a = params.curvatureA ?? 1.0;
+    const startW = params.startW ?? -2.4;
+    const cx = w / 2;
+    const base = h - 30;
+    const sx = (w - 64) / 6.4;
+    const maxLoss = Math.max(4.5, 0.5 * a * 3.1 * 3.1);
+    const sy = (h - 68) / maxLoss;
+    return [
+      {
+        id: 'gd-start',
+        x: Math.min(w - 16, Math.max(16, cx + startW * sx)),
+        y: Math.max(24, base - Math.min(maxLoss, 0.5 * a * startW * startW) * sy),
+        color: palette.accent,
+      },
+    ];
+  }
+  if (vizType === 'dot') {
+    const res = simulateDotProduct(params);
+    const ox = w * 0.44;
+    const oy = h * 0.68;
+    const unit = Math.min(72, w * 0.16);
+    return [
+      {
+        id: 'dot-b',
+        x: ox + Math.cos(res.rad) * res.magB * unit,
+        y: oy - Math.sin(res.rad) * res.magB * unit,
+        color: palette.primary,
+      },
+    ];
+  }
+  if (vizType === 'pca') {
+    const res = simulatePCA(params);
+    const cx = w / 2;
+    const cy = h / 2 + 6;
+    const sc = Math.min(w, h) * 0.16;
+    return [
+      {
+        id: 'pca-axis',
+        x: cx + res.ux * sc * 2.1,
+        y: cy - res.uy * sc * 2.1,
+        color: palette.primary,
+      },
+    ];
+  }
+  if (vizType === 'distribution') {
+    const res = simulateDistributionKL(params);
+    const base = h - 30;
+    const left = 34;
+    const right = w - 22;
+    const xMin = -4.5;
+    const xMax = 4.5;
+    const maxPdf = Math.max(
+      res.pdf(res.meanP, res.meanP, res.stdP),
+      res.pdf(res.meanQ, res.meanQ, res.stdQ),
+      0.5
+    );
+    const toX = (x: number) => left + ((x - xMin) / (xMax - xMin)) * (right - left);
+    const toY = (y: number) => base - (y / (maxPdf * 1.15)) * (h - 68);
+    return [
+      {
+        id: 'dist-q',
+        x: toX(res.meanQ),
+        y: toY(res.pdf(res.meanQ, res.meanQ, res.stdQ)),
+        color: palette.accent,
+      },
+    ];
+  }
+  return [];
+}
 
 interface CanvasVisualizerProps {
   vizType: VizType;
@@ -55,6 +143,9 @@ export function CanvasVisualizer({
   );
   const [showAllParams, setShowAllParams] = useState(false);
   const [showMissionHint, setShowMissionHint] = useState(false);
+  const [isDraggingHandle, setIsDraggingHandle] = useState(false);
+  const [hoveredHandle, setHoveredHandle] = useState<string | null>(null);
+  const dragRef = useRef<{ id: string } | null>(null);
 
   const params = controlledParams ?? internalParams;
   const activeMission = mission ?? getSimLabMission(vizType);
@@ -739,12 +830,82 @@ export function CanvasVisualizer({
     }
   }, [vizType, params, palette, spec]);
 
+  const handlePointerToParams = useCallback(
+    (handleId: string, px: number, py: number, w: number, h: number) => {
+      if (handleId === 'gd-start') {
+        const cx = w / 2;
+        const sx = (w - 64) / 6.4;
+        const nextW = Math.max(-2.8, Math.min(2.8, (px - cx) / sx));
+        updateParam('startW', Number(nextW.toFixed(1)));
+      } else if (handleId === 'dot-b') {
+        const ox = w * 0.44;
+        const oy = h * 0.68;
+        const unit = Math.min(72, w * 0.16);
+        const dx = px - ox;
+        const dy = oy - py;
+        const rawAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
+        const angle = Math.max(0, Math.min(180, rawAngle < 0 ? (dx < 0 ? 180 : 0) : rawAngle));
+        const magB = Math.max(0.4, Math.min(2.2, Math.hypot(dx, dy) / unit));
+        const next = { ...params, angle: Math.round(angle / 5) * 5, magB: Number(magB.toFixed(1)) };
+        if (onParamsChange) onParamsChange(next);
+        else setInternalParams(next);
+      } else if (handleId === 'pca-axis') {
+        const cx = w / 2;
+        const cy = h / 2 + 6;
+        const dx = px - cx;
+        const dy = cy - py;
+        let deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+        if (deg < 0) deg += 180;
+        const pcaAngle = Math.max(0, Math.min(180, Math.round(deg / 2) * 2));
+        updateParam('pcaAngle', pcaAngle);
+      } else if (handleId === 'dist-q') {
+        const base = h - 30;
+        const left = 34;
+        const right = w - 22;
+        const xMin = -4.5;
+        const xMax = 4.5;
+        const meanQ = Math.max(-2.2, Math.min(2.2, xMin + ((px - left) / (right - left)) * (xMax - xMin)));
+        const normH = Math.max(0.18, Math.min(0.95, (base - py) / (h - 68)));
+        const stdQ = Math.max(0.35, Math.min(2.0, 0.42 / normH));
+        const next = {
+          ...params,
+          meanQ: Number(meanQ.toFixed(1)),
+          stdQ: Number(stdQ.toFixed(2)),
+        };
+        if (onParamsChange) onParamsChange(next);
+        else setInternalParams(next);
+      }
+    },
+    [params, onParamsChange, updateParam]
+  );
+
   useEffect(() => {
     draw();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const handles = getInteractiveHandles(vizType, rect.width, rect.height, params, palette);
+    for (const hdl of handles) {
+      const active = isDraggingHandle || hoveredHandle === hdl.id;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(hdl.x, hdl.y, active ? 11 : 8, 0, Math.PI * 2);
+      ctx.fillStyle = active ? `${hdl.color}33` : `${hdl.color}1C`;
+      ctx.fill();
+      ctx.strokeStyle = hdl.color;
+      ctx.lineWidth = active ? 2 : 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const onResize = () => draw();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
-  }, [draw]);
+  }, [draw, vizType, params, palette, hoveredHandle, isDraggingHandle]);
 
   const primaryParams = spec.params.filter((p) => p.primary);
   const secondaryParams = spec.params.filter((p) => !p.primary);
@@ -765,7 +926,7 @@ export function CanvasVisualizer({
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg glass-pill text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-150"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150"
         >
           <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
           <span>Reset</span>
@@ -784,7 +945,7 @@ export function CanvasVisualizer({
             type="button"
             title={preset.summary}
             onClick={() => handlePreset(preset.id, preset.values)}
-            className="px-3 py-1 rounded-lg glass-pill hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
+            className="px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
           >
             {preset.label}
           </button>
@@ -843,7 +1004,52 @@ export function CanvasVisualizer({
           ref={canvasRef}
           role="img"
           aria-label={`${spec.title}. ${readout}`}
-          className="w-full h-[240px] block"
+          onPointerDown={(e) => {
+            const canvas = canvasRef.current;
+            if (!canvas || !DRAGGABLE_VIZ.has(vizType)) return;
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            const hitRadius = e.pointerType === 'touch' ? 24 : 18;
+            const handles = getInteractiveHandles(vizType, rect.width, rect.height, params, palette);
+            const hit = handles.find((hd) => Math.hypot(hd.x - px, hd.y - py) <= hitRadius);
+            if (!hit) return;
+            dragRef.current = { id: hit.id };
+            setIsDraggingHandle(true);
+            setHoveredHandle(hit.id);
+            canvas.setPointerCapture(e.pointerId);
+            handlePointerToParams(hit.id, px, py, rect.width, rect.height);
+          }}
+          onPointerMove={(e) => {
+            const canvas = canvasRef.current;
+            if (!canvas || !DRAGGABLE_VIZ.has(vizType)) return;
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            if (dragRef.current) {
+              handlePointerToParams(dragRef.current.id, px, py, rect.width, rect.height);
+              return;
+            }
+            const handles = getInteractiveHandles(vizType, rect.width, rect.height, params, palette);
+            const hit = handles.find((hd) => Math.hypot(hd.x - px, hd.y - py) <= 18);
+            setHoveredHandle(hit ? hit.id : null);
+          }}
+          onPointerUp={(e) => {
+            const canvas = canvasRef.current;
+            if (dragRef.current && canvas && canvas.hasPointerCapture(e.pointerId)) {
+              canvas.releasePointerCapture(e.pointerId);
+            }
+            dragRef.current = null;
+            setIsDraggingHandle(false);
+          }}
+          onPointerCancel={() => {
+            dragRef.current = null;
+            setIsDraggingHandle(false);
+          }}
+          style={{ touchAction: isDraggingHandle ? 'none' : 'pan-y' }}
+          className={`w-full h-[240px] block ${
+            isDraggingHandle ? 'cursor-grabbing' : hoveredHandle ? 'cursor-grab' : ''
+          }`}
         />
         <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
@@ -861,11 +1067,18 @@ export function CanvasVisualizer({
             {readout}
           </div>
         </div>
-        <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-secondary)] leading-relaxed">
-          <span className="font-mono text-[11px] font-medium text-[var(--text-primary)] mr-1.5">
-            Example:
-          </span>
-          <MathRichText text={spec.shortExample} />
+        <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-secondary)] leading-relaxed flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="font-mono text-[11px] font-medium text-[var(--text-primary)] mr-1.5">
+              Example:
+            </span>
+            <MathRichText text={spec.shortExample} />
+          </div>
+          {DRAGGABLE_VIZ.has(vizType) && (
+            <span className="font-mono text-[10px] text-[var(--accent)] shrink-0">
+              Tip: Drag the highlighted point directly
+            </span>
+          )}
         </div>
       </div>
 
@@ -874,33 +1087,25 @@ export function CanvasVisualizer({
         <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
       </div>
 
-      {/* Primary Parameters (Clean sliders, tooltip descriptions instead of paragraph clutter) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
-        {primaryParams.map((p) => {
-          const val = params[p.key] ?? p.defaultValue;
-          return (
-            <label key={p.key} title={p.description} className="block space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-[var(--text-primary)]">
-                  {p.label} <span className="font-mono text-[var(--accent)]">({p.symbol})</span>
-                </span>
-                <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                  {Number(val).toFixed(p.step < 1 ? 2 : 0)}
-                  {p.unit ?? ''}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={p.min}
-                max={p.max}
-                step={p.step}
-                value={val}
-                onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                className="w-full accent-[var(--accent)]"
-              />
-            </label>
-          );
-        })}
+      {/* Primary Parameters with Visible Formula-Factor Meanings */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+        {primaryParams.map((p) => (
+          <SimParameterCard
+            key={p.key}
+            label={p.label}
+            symbol={p.symbol}
+            symbolLatex={p.symbolLatex}
+            formulaRole={p.formulaRole}
+            description={p.description}
+            effectHint={p.effectHint}
+            value={params[p.key] ?? p.defaultValue}
+            min={p.min}
+            max={p.max}
+            step={p.step}
+            unit={p.unit}
+            onChange={(val) => updateParam(p.key, val)}
+          />
+        ))}
       </div>
 
       {/* Expandable All Parameters Drawer */}
@@ -922,35 +1127,24 @@ export function CanvasVisualizer({
             )}
           </button>
           {showAllParams && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
-              {secondaryParams.map((p) => {
-                const val = params[p.key] ?? p.defaultValue;
-                return (
-                  <label key={p.key} title={p.description} className="block space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {p.label}{' '}
-                        <span className="font-mono text-[var(--accent)]">
-                          ({p.symbol})
-                        </span>
-                      </span>
-                      <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                        {Number(val).toFixed(p.step < 1 ? 2 : 0)}
-                        {p.unit ?? ''}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={p.min}
-                      max={p.max}
-                      step={p.step}
-                      value={val}
-                      onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                      className="w-full accent-[var(--accent)]"
-                    />
-                  </label>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+              {secondaryParams.map((p) => (
+                <SimParameterCard
+                  key={p.key}
+                  label={p.label}
+                  symbol={p.symbol}
+                  symbolLatex={p.symbolLatex}
+                  formulaRole={p.formulaRole}
+                  description={p.description}
+                  effectHint={p.effectHint}
+                  value={params[p.key] ?? p.defaultValue}
+                  min={p.min}
+                  max={p.max}
+                  step={p.step}
+                  unit={p.unit}
+                  onChange={(val) => updateParam(p.key, val)}
+                />
+              ))}
             </div>
           )}
         </div>

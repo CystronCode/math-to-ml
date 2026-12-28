@@ -14,7 +14,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   matrices: {
     track: 'Sem 1 · Linear Algebra Foundations',
     vizType: 'linear_transform',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Every neural network dense layer (`nn.Linear`), embedding lookup, and batched forward/backward tensor pass.',
     whyUsed: 'Loops over individual neurons are orders of magnitude too slow; matrix multiplication packs an entire mini-batch into one vectorized linear transformation.',
     libraryShortcut: {
@@ -38,7 +38,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   jacobians: {
     track: 'Sem 1 · Multivariable Calculus',
     vizType: 'linear_transform',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Vector-Jacobian Products (VJPs) inside autograd, normalizing flows, and Softmax / LayerNorm backward passes.',
     whyUsed: 'Layers map vectors to vectors; the Jacobian matrix generalizes slope so autograd propagates sensitivities cleanly without materializing huge matrices.',
     libraryShortcut: {
@@ -110,7 +110,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   bayes: {
     track: 'Sem 3 · Probability & Statistics',
     vizType: 'distribution',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Naive Bayes classifiers, MAP regularization (L2/L1 priors), Gaussian Processes, and Bayesian uncertainty estimation.',
     whyUsed: 'Updates beliefs coherently as data arrives and explains regularization mathematically as imposing a prior distribution over weights.',
     libraryShortcut: {
@@ -122,7 +122,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   'random-vars': {
     track: 'Sem 3 · Probability & Statistics',
     vizType: 'distribution',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Weight initialization (Xavier/He), BatchNorm/LayerNorm standardization, data noise modeling, and mini-batch gradient variance.',
     whyUsed: 'Real datasets and SGD updates are stochastic; expectation and variance control whether activations stay well-scaled or explode.',
     libraryShortcut: {
@@ -158,7 +158,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   'info-theory': {
     track: 'Sem 3 · Probability & Info Theory',
     vizType: 'distribution',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Cross-entropy classification loss, decision-tree information gain, VAE ELBO penalties, and RLHF KL constraints.',
     whyUsed: 'Provides a principled measure of surprise and distribution mismatch that avoids flat MSE gradients on probabilities.',
     libraryShortcut: {
@@ -230,7 +230,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   cnn: {
     track: 'Sem 5 · Neural Networks & Deep Learning',
     vizType: 'attention',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Computer vision backbones, medical imaging segmentation, audio spectrograms, and autonomous driving perception.',
     whyUsed: 'Dense layers ignore 2D spatial locality and explode in parameter count; shared sliding kernels detect edges and textures anywhere in an image.',
     libraryShortcut: {
@@ -278,7 +278,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   'self-attention': {
     track: 'Sem 6 · NLP & Transformers',
     vizType: 'attention',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Every Transformer encoder/decoder, modern LLM (GPT, Gemini, Llama), and Vision Transformer (ViT).',
     whyUsed: 'Connects every token directly to every other token in O(1) path length, replacing slow sequential recurrence with parallel matrix products.',
     libraryShortcut: {
@@ -290,7 +290,7 @@ export const CONCEPT_ENRICHMENT: Record<string, ConceptBridgeEnrichment> = {
   'vae-diffusion': {
     track: 'Sem 6 · Generative AI',
     vizType: 'distribution',
-    supports3D: false,
+    supports3D: true,
     whereUsed: 'Image/audio/video generation (Stable Diffusion, Flux), latent generative modeling, and anomaly detection.',
     whyUsed: 'Stochastic sampling blocks backprop; the reparameterization trick (z = μ + σ ⊙ ε) and denoising score matching let gradients train smooth generative distributions.',
     libraryShortcut: {

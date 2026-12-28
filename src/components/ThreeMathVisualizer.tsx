@@ -2,16 +2,23 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ChevronDown, ChevronUp, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
-import type { VizType } from '@/lib/types';
+import { CheckCircle2, ChevronDown, ChevronUp, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import type { SimLabMission, VizType } from '@/lib/types';
 import {
+  evaluateLabMission,
   getDefaultSimParams,
+  getSimLabMission,
   SIMULATION_SPECS,
+  simulateAttention,
+  simulateDistributionKL,
   simulateDotProduct,
   simulateGradientDescent3D,
+  simulateLinearTransform2D,
   simulatePCA,
 } from '@/lib/simulations';
 import { useVizTheme } from '@/lib/useVizTheme';
+import { MathRichText } from '@/components/MathRichText';
+import { SimParameterCard } from '@/components/SimParameterCard';
 
 interface ThreeMathVisualizerProps {
   vizType: VizType;
@@ -20,6 +27,9 @@ interface ThreeMathVisualizerProps {
   onParamsChange?: (next: Record<string, number>) => void;
   onApplyPreset?: (presetId: string) => void;
   onReset?: () => void;
+  mission?: SimLabMission;
+  missionCompleted?: boolean;
+  onMissionComplete?: (missionId: string) => void;
 }
 
 function disposeObject3D(obj: THREE.Object3D) {
@@ -66,6 +76,9 @@ export function ThreeMathVisualizer({
   onParamsChange,
   onApplyPreset,
   onReset,
+  mission,
+  missionCompleted = false,
+  onMissionComplete,
 }: ThreeMathVisualizerProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const palette = useVizTheme();
@@ -75,9 +88,21 @@ export function ThreeMathVisualizer({
     getDefaultSimParams(vizType)
   );
   const [showAllParams, setShowAllParams] = useState(false);
+  const [showMissionHint, setShowMissionHint] = useState(false);
   const [webglError, setWebglError] = useState(false);
 
   const params = controlledParams ?? internalParams;
+  const activeMission = mission ?? getSimLabMission(vizType);
+  const missionSatisfied = useMemo(
+    () => evaluateLabMission(activeMission.successPredicate, params),
+    [activeMission.successPredicate, params]
+  );
+
+  useEffect(() => {
+    if (missionSatisfied && !missionCompleted && onMissionComplete) {
+      onMissionComplete(activeMission.id);
+    }
+  }, [missionSatisfied, missionCompleted, onMissionComplete, activeMission.id]);
 
   const engineRef = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -124,6 +149,9 @@ export function ThreeMathVisualizer({
   const liveMetric = useMemo(() => {
     if (vizType === 'gd') return simulateGradientDescent3D(params).statusLabel;
     if (vizType === 'pca') return simulatePCA(params).statusLabel;
+    if (vizType === 'attention') return simulateAttention(params).statusLabel;
+    if (vizType === 'linear_transform') return simulateLinearTransform2D(params).statusLabel;
+    if (vizType === 'distribution') return simulateDistributionKL(params).statusLabel;
     return simulateDotProduct(params).statusLabel;
   }, [vizType, params]);
 
@@ -340,6 +368,131 @@ export function ThreeMathVisualizer({
         trueDir.clone().multiplyScalar(2.2).add(new THREE.Vector3(0, 0.8, 0)),
       ]);
       dynamicGroup.add(new THREE.Line(trueGeo, new THREE.LineBasicMaterial({ color: '#34D399' })));
+    } else if (vizType === 'attention') {
+      const res = simulateAttention(params);
+      const barWidth = 0.42;
+      const maxH = 2.6;
+      const shortLabels = ['K1', 'K2', 'K3', 'K4'];
+      res.scaledWeights.forEach((wScaled, idx) => {
+        const wUnscaled = res.unscaledWeights[idx] ?? 0;
+        const xCenter = (idx - 1.5) * 1.15;
+
+        const hScaled = Math.max(0.06, wScaled * maxH);
+        const scaledMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(barWidth, hScaled, barWidth),
+          new THREE.MeshStandardMaterial({ color: '#2DD4BF', roughness: 0.35 })
+        );
+        scaledMesh.position.set(xCenter - 0.24, hScaled / 2, 0.35);
+        dynamicGroup.add(scaledMesh);
+
+        const hUnscaled = Math.max(0.06, wUnscaled * maxH);
+        const unscaledMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(barWidth, hUnscaled, barWidth),
+          new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.35 })
+        );
+        unscaledMesh.position.set(xCenter + 0.24, hUnscaled / 2, -0.35);
+        dynamicGroup.add(unscaledMesh);
+
+        const lbl = makeTextSprite(shortLabels[idx], '#CBD5E1');
+        lbl.scale.set(0.9, 0.24, 1);
+        lbl.position.set(xCenter, 0.25, 1.05);
+        dynamicGroup.add(lbl);
+      });
+
+      const legendS = makeTextSprite('Scaled (1/√d_k)', '#5EEAD4');
+      legendS.scale.set(1.6, 0.36, 1);
+      legendS.position.set(-1.3, 2.75, 0.55);
+      dynamicGroup.add(legendS);
+
+      const legendU = makeTextSprite('Unscaled', '#FDA4AF');
+      legendU.scale.set(1.2, 0.32, 1);
+      legendU.position.set(1.4, 2.75, -0.55);
+      dynamicGroup.add(legendU);
+    } else if (vizType === 'linear_transform') {
+      const res = simulateLinearTransform2D(params);
+      const detScale = Math.max(0.25, Math.min(1.6, Math.sqrt(Math.max(0.08, Math.abs(res.det)))));
+      const mat4 = new THREE.Matrix4().set(
+        res.a11, res.a12, 0, 0,
+        res.a21, res.a22, 0, 0,
+        0, 0, detScale, 0,
+        0, 0, 0, 1
+      );
+
+      const boxGeo = new THREE.BoxGeometry(1.8, 1.8, 1.8);
+      boxGeo.applyMatrix4(mat4);
+      const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+      boxGeo.dispose();
+      const wire = new THREE.LineSegments(
+        edgeGeo,
+        new THREE.LineBasicMaterial({ color: '#818CF8' })
+      );
+      wire.position.set(0, 0.9, 0);
+      dynamicGroup.add(wire);
+
+      const sphereGeo = new THREE.SphereGeometry(0.9, 20, 14);
+      sphereGeo.applyMatrix4(mat4);
+      const sphereMesh = new THREE.Mesh(
+        sphereGeo,
+        new THREE.MeshStandardMaterial({
+          color: '#38BDF8',
+          transparent: true,
+          opacity: 0.22,
+          roughness: 0.4,
+        })
+      );
+      sphereMesh.position.set(0, 0.9, 0);
+      dynamicGroup.add(sphereMesh);
+
+      const origin = new THREE.Vector3(0, 0.9, 0);
+      const ae1 = new THREE.Vector3(res.a11, res.a21, 0);
+      const ae2 = new THREE.Vector3(res.a12, res.a22, 0);
+      const ae3 = new THREE.Vector3(0, 0, detScale);
+      if (ae1.length() > 0.05) {
+        dynamicGroup.add(new THREE.ArrowHelper(ae1.clone().normalize(), origin, ae1.length(), 0xc084fc, 0.2, 0.11));
+      }
+      if (ae2.length() > 0.05) {
+        dynamicGroup.add(new THREE.ArrowHelper(ae2.clone().normalize(), origin, ae2.length(), 0x2dd4bf, 0.2, 0.11));
+      }
+      dynamicGroup.add(new THREE.ArrowHelper(ae3.clone().normalize(), origin, ae3.length(), 0xfbbf24, 0.18, 0.1));
+    } else if (vizType === 'distribution') {
+      const res = simulateDistributionKL(params);
+      const buildSurface = (mu: number, sd: number, color: string, wireframe: boolean, opacity: number) => {
+        const geo = new THREE.PlaneGeometry(5.6, 5.6, 28, 28);
+        geo.rotateX(-Math.PI / 2);
+        const pos = geo.attributes.position;
+        const maxScale = 2.6;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const dx = x - mu;
+          const gauss = Math.exp(-(dx * dx + z * z) / (2 * sd * sd)) / (sd * sd * 0.9 + 0.35);
+          pos.setY(i, Math.min(2.5, gauss * maxScale * 0.55));
+        }
+        geo.computeVertexNormals();
+        return new THREE.Mesh(
+          geo,
+          new THREE.MeshStandardMaterial({
+            color,
+            wireframe,
+            transparent: true,
+            opacity,
+            side: THREE.DoubleSide,
+          })
+        );
+      };
+
+      dynamicGroup.add(buildSurface(res.meanP, res.stdP, '#6366F1', true, 0.65));
+      dynamicGroup.add(buildSurface(res.meanQ, res.stdQ, '#C084FC', false, 0.55));
+
+      const lblP = makeTextSprite('p(x,z) ref', '#A5B4FC');
+      lblP.scale.set(1.25, 0.32, 1);
+      lblP.position.set(res.meanP, 2.35, -1.2);
+      dynamicGroup.add(lblP);
+
+      const lblQ = makeTextSprite('q(x,z) model', '#E9D5FF');
+      lblQ.scale.set(1.35, 0.32, 1);
+      lblQ.position.set(res.meanQ, 2.05, 1.2);
+      dynamicGroup.add(lblQ);
     } else {
       const res = simulateDotProduct(params);
       const origin = new THREE.Vector3(0, 0.2, 0);
@@ -380,9 +533,9 @@ export function ThreeMathVisualizer({
   const secondaryParams = spec.params.filter((p) => !p.primary);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-xs font-bold text-[var(--text-primary)]">
+        <div className="text-xs font-semibold text-[var(--text-primary)]">
           3D Interactive Scene{conceptTitle ? ` · ${conceptTitle}` : ''}
         </div>
         <div className="flex items-center gap-1.5">
@@ -390,24 +543,24 @@ export function ThreeMathVisualizer({
             type="button"
             onClick={() => nudgeOrbit(0, 0, -0.7)}
             aria-label="Zoom in 3D view"
-            className="p-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)]"
+            className="p-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            <ZoomIn className="w-3.5 h-3.5" />
+            <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
           <button
             type="button"
             onClick={() => nudgeOrbit(0, 0, 0.7)}
             aria-label="Zoom out 3D view"
-            className="p-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-[var(--text-primary)]"
+            className="p-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            <ZoomOut className="w-3.5 h-3.5" />
+            <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--text-primary)]"
+            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
             <span>Reset</span>
           </button>
         </div>
@@ -424,11 +577,57 @@ export function ThreeMathVisualizer({
             type="button"
             title={preset.summary}
             onClick={() => handlePreset(preset.id, preset.values)}
-            className="px-3 py-1 rounded-lg glass-pill hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-xs font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
+            className="px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
           >
             {preset.label}
           </button>
         ))}
+      </div>
+
+      {/* Unified Lab Mission Verification Card (matches 2D & Dynamic visualizers) */}
+      <div
+        className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+          missionCompleted || missionSatisfied
+            ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
+            : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`font-mono text-[11px] font-medium ${
+              missionCompleted || missionSatisfied
+                ? 'text-[var(--sage)]'
+                : 'text-[var(--amber)]'
+            }`}
+          >
+            {missionCompleted || missionSatisfied
+              ? 'Hands-on Lab Mission · Verified'
+              : 'Hands-on Lab Mission · Manipulate parameters to verify'}
+          </span>
+          {!(missionCompleted || missionSatisfied) && (
+            <button
+              type="button"
+              onClick={() => setShowMissionHint((v) => !v)}
+              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+            >
+              {showMissionHint ? 'Hide hint' : 'Hint'}
+            </button>
+          )}
+        </div>
+        <p className="text-[var(--text-primary)] leading-relaxed">
+          <MathRichText text={activeMission.prompt} />
+        </p>
+        {showMissionHint && !(missionCompleted || missionSatisfied) && (
+          <p className="text-[var(--text-secondary)]">
+            <MathRichText text={activeMission.hint} />
+          </p>
+        )}
+        {(missionCompleted || missionSatisfied) && (
+          <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <MathRichText text={activeMission.successSummary} />
+          </div>
+        )}
       </div>
 
       <div className="rounded-lg overflow-hidden border border-[var(--border-hairline)] bg-[#13161D]">
@@ -468,33 +667,25 @@ export function ThreeMathVisualizer({
         </div>
       </div>
 
-      {/* Primary Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
-        {primaryParams.map((p) => {
-          const val = params[p.key] ?? p.defaultValue;
-          return (
-            <label key={p.key} title={p.description} className="block space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-[var(--text-primary)]">
-                  {p.label} <span className="font-mono text-[var(--accent)]">({p.symbol})</span>
-                </span>
-                <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                  {Number(val).toFixed(p.step < 1 ? 2 : 0)}
-                  {p.unit ?? ''}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={p.min}
-                max={p.max}
-                step={p.step}
-                value={val}
-                onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                className="w-full accent-[var(--accent)]"
-              />
-            </label>
-          );
-        })}
+      {/* Primary Controls with Visible Formula-Factor Explanations */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+        {primaryParams.map((p) => (
+          <SimParameterCard
+            key={p.key}
+            label={p.label}
+            symbol={p.symbol}
+            symbolLatex={p.symbolLatex}
+            formulaRole={p.formulaRole}
+            description={p.description}
+            effectHint={p.effectHint}
+            value={params[p.key] ?? p.defaultValue}
+            min={p.min}
+            max={p.max}
+            step={p.step}
+            unit={p.unit}
+            onChange={(val) => updateParam(p.key, val)}
+          />
+        ))}
       </div>
 
       {secondaryParams.length > 0 && (
@@ -513,35 +704,24 @@ export function ThreeMathVisualizer({
             )}
           </button>
           {showAllParams && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
-              {secondaryParams.map((p) => {
-                const val = params[p.key] ?? p.defaultValue;
-                return (
-                  <label key={p.key} title={p.description} className="block space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium text-[var(--text-primary)]">
-                        {p.label}{' '}
-                        <span className="font-mono text-[var(--accent)]">
-                          ({p.symbol})
-                        </span>
-                      </span>
-                      <span className="font-mono font-medium text-[var(--text-primary)] tabular-nums">
-                        {Number(val).toFixed(p.step < 1 ? 2 : 0)}
-                        {p.unit ?? ''}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={p.min}
-                      max={p.max}
-                      step={p.step}
-                      value={val}
-                      onChange={(e) => updateParam(p.key, parseFloat(e.target.value))}
-                      className="w-full accent-[var(--accent)]"
-                    />
-                  </label>
-                );
-              })}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]">
+              {secondaryParams.map((p) => (
+                <SimParameterCard
+                  key={p.key}
+                  label={p.label}
+                  symbol={p.symbol}
+                  symbolLatex={p.symbolLatex}
+                  formulaRole={p.formulaRole}
+                  description={p.description}
+                  effectHint={p.effectHint}
+                  value={params[p.key] ?? p.defaultValue}
+                  min={p.min}
+                  max={p.max}
+                  step={p.step}
+                  unit={p.unit}
+                  onChange={(val) => updateParam(p.key, val)}
+                />
+              ))}
             </div>
           )}
         </div>

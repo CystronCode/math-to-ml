@@ -23,34 +23,34 @@ export default function ErrorPage({
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
   return (
-    <div className="max-w-lg my-16 p-6 rounded-xl border border-[var(--crimson-border)] bg-[var(--surface)] text-left space-y-4">
-      <div className="font-mono text-xs text-[var(--crimson)]">
-        {isOffline ? 'Connection lost' : 'Unable to load this study view'}
+    <div className="max-w-md mx-auto my-20 p-6 rounded-xl glass-panel space-y-4">
+      <div className="font-mono text-[11px] font-medium text-[var(--crimson)]">
+        {isOffline ? 'Connection lost' : 'Unexpected error'}
       </div>
-      <h1 className="text-2xl font-medium text-[var(--text-primary)]">
-        {isOffline ? 'You appear to be offline' : 'This page hit an unexpected error'}
+      <h1 className="text-xl font-semibold text-[var(--text-primary)]">
+        {isOffline ? 'You appear to be offline' : 'Unable to load this view'}
       </h1>
-      <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+      <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
         {isOffline
-          ? 'Your saved notes and progress remain safe locally. Reconnect to the internet and try again, or return to the Learning Map.'
+          ? 'Your saved notes and progress remain safe locally. Reconnect and try again, or return to the Learning Map.'
           : 'Your saved notes and progress remain safe. Reload this section or return to the Learning Map.'}
       </p>
       {error.digest && (
-        <div className="font-mono text-xs text-[var(--text-secondary)]">
+        <div className="font-mono text-[11px] text-[var(--text-faint)]">
           Reference ID: {error.digest}
         </div>
       )}
-      <div className="flex items-center gap-3 pt-2">
+      <div className="flex items-center gap-2.5 pt-2">
         <button
           type="button"
           onClick={reset}
-          className="h-11 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium transition-colors duration-150"
+          className="h-9 px-4 rounded-lg tactile-cta text-xs font-medium"
         >
           Try again
         </button>
         <Link
           href="/map"
-          className="inline-flex items-center h-11 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
+          className="inline-flex items-center h-9 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150"
         >
           Back to Map
         </Link>

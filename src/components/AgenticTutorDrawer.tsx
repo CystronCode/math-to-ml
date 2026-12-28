@@ -17,7 +17,8 @@ import {
 import type { Concept, LearnerMemoryProfile, TutorMessage, TutorProposedAction } from '@/lib/types';
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
-import { CONCEPT_MAP } from '@/data/concepts';
+import { CONCEPT_MAP, CONCEPTS } from '@/data/concepts';
+import { getConceptLockState } from '@/lib/semesterLock';
 import { buildCuratedTrack } from '@/lib/curationEngine';
 import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
 
@@ -44,6 +45,7 @@ export function AgenticTutorDrawer({
 }: AgenticTutorDrawerProps) {
   const router = useRouter();
   const {
+    user,
     preferences,
     progress,
     mistakes,
@@ -64,19 +66,22 @@ export function AgenticTutorDrawer({
   const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorThread(concept.id));
   const [input, setInput] = useState('');
   const [expanded, setExpanded] = useState(false);
-
-  useEffect(() => {
-    if (!expanded) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setExpanded(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [expanded]);
   const [busy, setBusy] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [undoMap, setUndoMap] = useState<Record<string, () => void>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (expanded) setExpanded(false);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, expanded, onClose]);
 
   useEffect(() => {
     saveTutorThread(concept.id, messages);
@@ -232,6 +237,16 @@ export function AgenticTutorDrawer({
       };
       showToast(`Flagged ${CONCEPT_MAP[action.rootId]?.title ?? action.rootId} for review`);
     } else if (action.type === 'jump_to_prereq') {
+      const target = CONCEPT_MAP[action.conceptId];
+      if (target) {
+        const lockState = getConceptLockState(target, CONCEPTS, progress, {
+          isAdmin: user?.role === 'admin',
+        });
+        if (lockState.locked) {
+          showToast(lockState.reason);
+          return;
+        }
+      }
       router.push(`/concept/${action.conceptId}`);
       return;
     } else if (action.type === 'open_bridge_card') {
@@ -306,328 +321,327 @@ export function AgenticTutorDrawer({
         <div
           aria-hidden="true"
           onClick={() => setExpanded(false)}
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs"
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px]"
         />
       )}
       <aside
         aria-label="Math-to-ML Study Tutor"
         className={
           expanded
-            ? 'popover-enter fixed inset-4 sm:inset-6 lg:inset-y-8 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(880px,92vw)] z-50 flex flex-col rounded-2xl glass-panel border border-[var(--border-strong)] shadow-2xl overflow-hidden'
-            : 'view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-104px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden'
+            ? 'popover-enter fixed inset-4 sm:inset-6 lg:inset-y-8 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(820px,92vw)] z-50 flex flex-col rounded-xl bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl overflow-hidden'
+            : 'view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-48px)] lg:sticky lg:top-6 flex flex-col rounded-t-xl lg:rounded-xl glass-panel overflow-hidden'
         }
       >
-      {/* Quiet Editorial Drawer Header (No Icon Tile) */}
-      <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-sm font-medium text-[var(--text-primary)] truncate">
-            AI Study Tutor
+        {/* Unified Drawer Header */}
+        <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface)] flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
+              AI Study Tutor
+            </div>
+            <div className="text-[11px] text-[var(--text-faint)] truncate">
+              {isOnline ? 'LaTeX · Reversible simulation actions' : 'Offline local helper'}
+            </div>
           </div>
-          <div className="text-xs text-[var(--text-secondary)] truncate">
-            {isOnline ? 'Renders LaTeX · Reversible preset suggestions' : 'Offline local helper'}
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setMemoryOpen((s) => !s)}
-            aria-expanded={memoryOpen}
-            title="View or edit Tutor Style Memory"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
-              memoryOpen
-                ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]'
-                : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
-            }`}
-          >
-            <Settings2 className="w-4 h-4" strokeWidth={1.75} />
-            <span>Memory</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((e) => !e)}
-            aria-label={expanded ? 'Collapse AI Tutor' : 'Expand AI Tutor'}
-            title={expanded ? 'Collapse to sidebar (Esc)' : 'Expand to full study view'}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
-          >
-            {expanded ? (
-              <Minimize2 className="w-4 h-4" strokeWidth={1.75} />
-            ) : (
-              <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setExpanded(false);
-              onClose();
-            }}
-            aria-label="Close AI Tutor drawer"
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
-          >
-            <X className="w-4 h-4" strokeWidth={1.75} />
-          </button>
-        </div>
-      </div>
-
-      {/* Editable Learner Style Memory Panel */}
-      {memoryOpen && (
-        <div className="p-4 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-medium text-[var(--text-primary)]">
-              What the Tutor Remembers About Your Style
-            </span>
+          <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => void resetLearnerMemory()}
-              className="inline-flex items-center gap-1 text-[var(--crimson)] hover:underline font-medium"
-            >
-              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-              Reset
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <label className="space-y-1">
-              <span className="block font-medium text-[var(--text-secondary)]">Depth</span>
-              <select
-                value={learnerMemory.preferredDepth}
-                onChange={(e) =>
-                  void updateLearnerMemory({
-                    preferredDepth: e.target.value as LearnerMemoryProfile['preferredDepth'],
-                  })
-                }
-                className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
-              >
-                <option value="intuition">Plain Intuition</option>
-                <option value="balanced">Balanced Math + ML</option>
-                <option value="exam">Formal Derivation</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="block font-medium text-[var(--text-secondary)]">Analogy style</span>
-              <select
-                value={learnerMemory.analogyDomain}
-                onChange={(e) =>
-                  void updateLearnerMemory({
-                    analogyDomain: e.target.value as LearnerMemoryProfile['analogyDomain'],
-                  })
-                }
-                className="w-full px-2 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
-              >
-                <option value="visual_geometry">Visual Geometry</option>
-                <option value="code_first">Code &amp; Arrays First</option>
-                <option value="everyday_realworld">Real-World Analogies</option>
-                <option value="formal_proof">Rigorous Proof</option>
-              </select>
-            </label>
-          </div>
-
-          {learnerMemory.recurringPatterns.length > 0 && (
-            <div className="space-y-1">
-              <div className="font-medium text-[var(--text-secondary)]">Observed patterns</div>
-              <div className="flex flex-wrap gap-1.5">
-                {learnerMemory.recurringPatterns.map((pat) => (
-                  <span
-                    key={pat}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)]"
-                  >
-                    <span>{pat}</span>
-                    <button
-                      type="button"
-                      aria-label={`Remove pattern ${pat}`}
-                      onClick={() =>
-                        void updateLearnerMemory({
-                          recurringPatterns: learnerMemory.recurringPatterns.filter(
-                            (p) => p !== pat
-                          ),
-                        })
-                      }
-                      className="text-[var(--text-secondary)] hover:text-[var(--crimson)]"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Messages Feed */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
-        {messages.length === 0 ? (
-          <div className="space-y-3">
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Ask a follow-up question about{' '}
-              <strong className="font-medium text-[var(--text-primary)]">{concept.title}</strong>,
-              check a derivation, or request a simulation experiment. Suggested parameter changes
-              always wait for your click.
-            </p>
-            <div className="space-y-2">
-              {quickPrompts.map((qp) => (
-                <button
-                  key={qp}
-                  type="button"
-                  onClick={() => void sendQuestion(qp)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-colors duration-150"
-                >
-                  {qp}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
-                msg.role === 'user'
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-6'
-                  : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
+              onClick={() => setMemoryOpen((s) => !s)}
+              aria-expanded={memoryOpen}
+              title="Tutor Style Memory"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium transition-colors duration-150 ${
+                memoryOpen
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <div className="whitespace-pre-wrap">
-                {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
-              </div>
-              {msg.toolTrace && msg.toolTrace.length > 0 && (
-                <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
-                  <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
-                    Agent trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
-                  </summary>
-                  <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
-                    {msg.toolTrace.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ul>
-                </details>
+              <Settings2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Memory</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-label={expanded ? 'Collapse AI Tutor' : 'Expand AI Tutor'}
+              title={expanded ? 'Collapse sidebar (Esc)' : 'Expand view'}
+              className="p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+            >
+              {expanded ? (
+                <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
-
-              {msg.diagnostic && (
-                <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
-                  <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
-                  {msg.diagnostic}
-                </div>
-              )}
-              {msg.fallbackUsed && !msg.diagnostic && (
-                <div className="text-[11px] font-mono text-[var(--amber)]">
-                  Local study helper response
-                </div>
-              )}
-
-              {/* Explicit Propose-Then-Confirm Action Cards */}
-              {msg.actions && msg.actions.length > 0 && (
-                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-2">
-                  {msg.actions.map((act) => {
-                    const isApplied = msg.appliedActionIds?.includes(act.id);
-                    return (
-                      <div
-                        key={act.id}
-                        className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-medium text-[var(--text-primary)] truncate">
-                            {act.label}
-                          </div>
-                          <div className="text-[11px] text-[var(--text-secondary)]">
-                            {act.reason}
-                          </div>
-                        </div>
-                        {isApplied ? (
-                          <button
-                            type="button"
-                            onClick={() => undoAction(msg.id, act.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] shrink-0"
-                          >
-                            <Undo2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Undo
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => void applyAction(msg.id, act)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] text-xs font-medium shrink-0 transition-colors duration-150"
-                          >
-                            <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
-                            Apply
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-
-        {busy && (
-          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
-            <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
-            <span>Drafting response…</span>
-          </div>
-        )}
-      </div>
-
-      {/* Input Form */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendQuestion(input);
-        }}
-        className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] space-y-2"
-      >
-        {messages.length > 0 && !busy && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar masked-edges-x pb-0.5">
-            {agenticChips.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => void sendQuestion(chip.prompt)}
-                className="px-2.5 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask a doubt or share your approach…"
-            aria-label="Ask AI Study Tutor"
-            maxLength={600}
-            className="flex-1 h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
-          />
-          <button
-            type="submit"
-            disabled={busy || input.trim().length < 2}
-            aria-label="Send question"
-            className="h-10 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150"
-          >
-            <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Ask</span>
-          </button>
-        </div>
-        {messages.length > 0 && (
-          <div className="flex justify-end">
+            </button>
             <button
               type="button"
               onClick={() => {
-                setMessages([]);
-                clearTutorThread(concept.id);
+                setExpanded(false);
+                onClose();
               }}
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              aria-label="Close AI Tutor drawer"
+              className="p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
             >
-              <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
-              Clear thread
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
+        </div>
+
+        {/* Editable Style Memory Panel */}
+        {memoryOpen && (
+          <div className="p-4 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] space-y-3 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[var(--text-primary)]">
+                What the Tutor Remembers About Your Style
+              </span>
+              <button
+                type="button"
+                onClick={() => void resetLearnerMemory()}
+                className="inline-flex items-center gap-1 text-[11px] text-[var(--crimson)] hover:underline font-medium"
+              >
+                <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                Reset
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="block text-[11px] font-medium text-[var(--text-secondary)]">Depth</span>
+                <select
+                  value={learnerMemory.preferredDepth}
+                  onChange={(e) =>
+                    void updateLearnerMemory({
+                      preferredDepth: e.target.value as LearnerMemoryProfile['preferredDepth'],
+                    })
+                  }
+                  className="w-full h-8 px-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="intuition">Plain Intuition</option>
+                  <option value="balanced">Balanced Math + ML</option>
+                  <option value="exam">Formal Derivation</option>
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="block text-[11px] font-medium text-[var(--text-secondary)]">Analogy style</span>
+                <select
+                  value={learnerMemory.analogyDomain}
+                  onChange={(e) =>
+                    void updateLearnerMemory({
+                      analogyDomain: e.target.value as LearnerMemoryProfile['analogyDomain'],
+                    })
+                  }
+                  className="w-full h-8 px-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)]"
+                >
+                  <option value="visual_geometry">Visual Geometry</option>
+                  <option value="code_first">Code &amp; Arrays First</option>
+                  <option value="everyday_realworld">Real-World Analogies</option>
+                  <option value="formal_proof">Rigorous Proof</option>
+                </select>
+              </label>
+            </div>
+
+            {learnerMemory.recurringPatterns.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium text-[var(--text-secondary)]">Observed patterns</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {learnerMemory.recurringPatterns.map((pat) => (
+                    <span
+                      key={pat}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border-hairline)] text-[11px] text-[var(--text-primary)]"
+                    >
+                      <span>{pat}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove pattern ${pat}`}
+                        onClick={() =>
+                          void updateLearnerMemory({
+                            recurringPatterns: learnerMemory.recurringPatterns.filter(
+                              (p) => p !== pat
+                            ),
+                          })
+                        }
+                        className="text-[var(--text-faint)] hover:text-[var(--crimson)]"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         )}
-      </form>
-    </aside>
+
+        {/* Messages Feed */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+          {messages.length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                Ask about{' '}
+                <strong className="font-medium text-[var(--text-primary)]">{concept.title}</strong>,
+                verify a derivation, or request a simulation experiment. Suggested parameter changes
+                always wait for your click.
+              </p>
+              <div className="space-y-2">
+                {quickPrompts.map((qp) => (
+                  <button
+                    key={qp}
+                    type="button"
+                    onClick={() => void sendQuestion(qp)}
+                    className="w-full text-left px-3 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 hover:border-[var(--accent-border)] text-xs text-[var(--text-primary)] transition-colors duration-150"
+                  >
+                    {qp}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
+                  msg.role === 'user'
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-8'
+                    : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
+                }`}
+              >
+                <div className="whitespace-pre-wrap">
+                  {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
+                </div>
+                {msg.toolTrace && msg.toolTrace.length > 0 && (
+                  <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
+                    <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
+                      Trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
+                    </summary>
+                    <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
+                      {msg.toolTrace.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+
+                {msg.diagnostic && (
+                  <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
+                    <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
+                    {msg.diagnostic}
+                  </div>
+                )}
+                {msg.fallbackUsed && !msg.diagnostic && (
+                  <div className="text-[10px] font-mono text-[var(--amber)]">
+                    Local study helper response
+                  </div>
+                )}
+
+                {msg.actions && msg.actions.length > 0 && (
+                  <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                    {msg.actions.map((act) => {
+                      const isApplied = msg.appliedActionIds?.includes(act.id);
+                      return (
+                        <div
+                          key={act.id}
+                          className="p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-medium text-[var(--text-primary)] truncate">
+                              {act.label}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-secondary)]">
+                              {act.reason}
+                            </div>
+                          </div>
+                          {isApplied ? (
+                            <button
+                              type="button"
+                              onClick={() => undoAction(msg.id, act.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] shrink-0"
+                            >
+                              <Undo2 className="w-3 h-3" strokeWidth={1.75} />
+                              Undo
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void applyAction(msg.id, act)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md tactile-cta text-xs font-medium shrink-0"
+                            >
+                              <Check className="w-3 h-3" strokeWidth={1.75} />
+                              Apply
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+
+          {busy && (
+            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Drafting response…</span>
+            </div>
+          )}
+        </div>
+
+        {/* Input Form */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendQuestion(input);
+          }}
+          className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] space-y-2"
+        >
+          {messages.length > 0 && !busy && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {agenticChips.map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => void sendQuestion(chip.prompt)}
+                  className="px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask a doubt or share your approach…"
+              aria-label="Ask AI Study Tutor"
+              maxLength={600}
+              className="flex-1 h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
+            />
+            <button
+              type="submit"
+              disabled={busy || input.trim().length < 2}
+              aria-label="Send question"
+              className="h-9 px-3 rounded-lg tactile-cta disabled:opacity-45 text-xs font-medium inline-flex items-center gap-1.5"
+            >
+              <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Ask</span>
+            </button>
+          </div>
+          {messages.length > 0 && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setMessages([]);
+                  clearTutorThread(concept.id);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-faint)] hover:text-[var(--text-primary)]"
+              >
+                <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
+                Clear thread
+              </button>
+            </div>
+          )}
+        </form>
+      </aside>
     </>
   );
 }

@@ -2,9 +2,19 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Loader2, RotateCcw, Send, X } from 'lucide-react';
+import {
+  ArrowRight,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Send,
+  X,
+} from 'lucide-react';
 import { usePortal } from '@/components/PortalProvider';
 import { MathRichText } from '@/components/MathRichText';
+import { CONCEPT_MAP, CONCEPTS } from '@/data/concepts';
+import { getConceptLockState } from '@/lib/semesterLock';
 import { buildCuratedTrack } from '@/lib/curationEngine';
 import { clearTutorThread, loadTutorThread, saveTutorThread } from '@/lib/tutorStorage';
 import type { TutorMessage, TutorProposedAction } from '@/lib/types';
@@ -14,6 +24,7 @@ const THREAD_KEY = 'global-advisor';
 export function GlobalAdvisorDrawer() {
   const router = useRouter();
   const {
+    user,
     preferences,
     progress,
     weakQueue,
@@ -28,6 +39,7 @@ export function GlobalAdvisorDrawer() {
   } = usePortal();
 
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorThread(THREAD_KEY));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,11 +65,14 @@ export function GlobalAdvisorDrawer() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (expanded) setExpanded(false);
+      else setOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  }, [open, expanded]);
 
   const userContext = useMemo(() => {
     const solidConcepts = Object.entries(progress)
@@ -177,6 +192,16 @@ export function GlobalAdvisorDrawer() {
 
   function handleAction(action: TutorProposedAction) {
     if (action.type === 'jump_to_prereq') {
+      const target = CONCEPT_MAP[action.conceptId];
+      if (target) {
+        const lockState = getConceptLockState(target, CONCEPTS, progress, {
+          isAdmin: user?.role === 'admin',
+        });
+        if (lockState.locked) {
+          showToast(lockState.reason);
+          return;
+        }
+      }
       setOpen(false);
       router.push(`/concept/${action.conceptId}`);
     } else if (action.type === 'open_bridge_card') {
@@ -211,177 +236,205 @@ export function GlobalAdvisorDrawer() {
     'When should I start Transformers or Backpropagation?',
   ];
 
-  if (!open) {
-    return null;
-  }
+  if (!open) return null;
 
   return (
-    <aside
-      aria-label="Global Math-to-AI Study Advisor"
-      className="view-fade fixed top-20 right-4 sm:right-6 z-50 w-[400px] max-w-[calc(100vw-32px)] h-[560px] max-h-[calc(100dvh-104px)] flex flex-col rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden print:hidden"
-    >
-      {/* Header */}
-      <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-sm font-medium text-[var(--text-primary)]">
-            Math2ML Study Advisor
+    <>
+      {expanded && (
+        <div
+          aria-hidden="true"
+          onClick={() => setExpanded(false)}
+          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px]"
+        />
+      )}
+      <aside
+        aria-label="Global Math-to-AI Study Advisor"
+        className={
+          expanded
+            ? 'popover-enter fixed inset-4 sm:inset-6 lg:inset-y-8 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(820px,92vw)] z-50 flex flex-col rounded-xl bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl overflow-hidden print:hidden'
+            : 'popover-enter fixed top-14 md:top-0 right-0 bottom-0 z-50 w-[400px] max-w-[100vw] flex flex-col glass-panel border-y-0 border-r-0 shadow-2xl overflow-hidden print:hidden'
+        }
+      >
+        {/* Unified Drawer Header */}
+        <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface)] flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-[var(--text-primary)]">
+              Study Advisor
+            </div>
+            <div className="text-[11px] text-[var(--text-faint)] truncate">
+              {isOnline
+                ? 'Progress-aware · Saved locally'
+                : 'Offline mode · Local advisor'}
+            </div>
           </div>
-          <div className="text-xs text-[var(--text-secondary)] truncate">
-            {isOnline
-              ? 'Aware of your progress · Saves history locally'
-              : 'Offline mode · Local context advisor'}
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          {messages.length > 0 && (
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMessages([]);
+                  clearTutorThread(THREAD_KEY);
+                }}
+                title="Clear conversation"
+                aria-label="Clear saved conversation"
+                className="p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+              >
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setExpanded((e) => !e)}
+              aria-label={expanded ? 'Dock Study Advisor' : 'Expand Study Advisor'}
+              title={expanded ? 'Dock sidebar' : 'Expand view'}
+              className="hidden sm:inline-flex p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+            >
+              {expanded ? (
+                <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {
-                setMessages([]);
-                clearTutorThread(THREAD_KEY);
+                setExpanded(false);
+                setOpen(false);
               }}
-              aria-label="Clear saved conversation"
-              className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
+              aria-label="Close Study Advisor"
+              className="p-1.5 rounded-lg text-[var(--text-faint)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
             >
-              <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Close Study Advisor"
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
-          >
-            <X className="w-4 h-4" strokeWidth={1.75} />
-          </button>
+          </div>
         </div>
-      </div>
 
-      {/* Live User Context Strip */}
-      <div className="px-4 py-2 border-b border-[var(--border-hairline)] bg-[var(--canvas)] font-mono text-[11px] text-[var(--text-secondary)] truncate">
-        Stage {preferences.year} · {userContext.solidConcepts.length} solid ·{' '}
-        {userContext.refreshConcepts.length} refresh · {userContext.weakRoots.length} flagged roots
-      </div>
+        {/* Live Context Strip */}
+        <div className="px-4 py-2 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-mono text-[11px] text-[var(--text-secondary)] truncate">
+          Stage {preferences.year} · {userContext.solidConcepts.length} solid ·{' '}
+          {userContext.refreshConcepts.length} refresh · {userContext.weakRoots.length} flagged
+        </div>
 
-      {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
-        {messages.length === 0 ? (
-          <div className="space-y-3">
-            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              Ask where to start, how to study a concept, when to jump into a topic, or any
-              question about math applied in AI/ML. Off-topic requests are blocked.
-            </p>
-            <div className="space-y-2">
-              {quickPrompts.map((qp) => (
-                <button
-                  key={qp}
-                  type="button"
-                  onClick={() => void sendQuestion(qp)}
-                  className="w-full text-left px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-colors duration-150"
-                >
-                  {qp}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
-                msg.role === 'user'
-                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-6'
-                  : msg.blockedByGuardrail
-                    ? 'bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--text-primary)] mr-2'
-                    : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
-              }`}
-            >
-              <div className="whitespace-pre-wrap">
-                {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
+        {/* Messages */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+          {messages.length === 0 ? (
+            <div className="space-y-3">
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                Ask where to start, what to review first, or build a customized prerequisite path.
+                Off-topic prompts are filtered automatically.
+              </p>
+              <div className="space-y-2">
+                {quickPrompts.map((qp) => (
+                  <button
+                    key={qp}
+                    type="button"
+                    onClick={() => void sendQuestion(qp)}
+                    className="w-full text-left px-3 py-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/70 hover:border-[var(--accent-border)] text-xs text-[var(--text-primary)] transition-colors duration-150"
+                  >
+                    {qp}
+                  </button>
+                ))}
               </div>
-              {msg.toolTrace && msg.toolTrace.length > 0 && (
-                <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
-                  <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
-                    Agent trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
-                  </summary>
-                  <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
-                    {msg.toolTrace.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {msg.diagnostic && (
-                <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
-                  <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
-                  {msg.diagnostic}
-                </div>
-              )}
-              {msg.fallbackUsed && !msg.diagnostic && (
-                <div className="text-[11px] font-mono text-[var(--amber)]">
-                  Graph-curated local response
-                </div>
-              )}
-              {msg.actions && msg.actions.length > 0 && (
-                <div className="pt-2 border-t border-[var(--border-hairline)] space-y-2">
-                  {msg.actions.map((act) => (
-                    <button
-                      key={act.id}
-                      type="button"
-                      onClick={() => handleAction(act)}
-                      className="w-full p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] hover:border-[var(--accent)] flex items-center justify-between gap-2 text-left transition-colors duration-150"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium text-[var(--text-primary)] truncate">
-                          {act.label}
-                        </div>
-                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                          {act.reason}
-                        </div>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
-          ))
-        )}
-        {busy && (
-          <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
-            <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
-            <span>Checking your progress…</span>
-          </div>
-        )}
-      </div>
+          ) : (
+            messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`rounded-lg p-3 text-xs leading-relaxed space-y-2 ${
+                  msg.role === 'user'
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)] ml-8'
+                    : msg.blockedByGuardrail
+                      ? 'bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--text-primary)] mr-2'
+                      : 'bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-[var(--text-primary)] mr-2'
+                }`}
+              >
+                <div className="whitespace-pre-wrap">
+                  {msg.role === 'user' ? msg.content : <MathRichText text={msg.content} />}
+                </div>
+                {msg.toolTrace && msg.toolTrace.length > 0 && (
+                  <details className="text-[11px] text-[var(--text-secondary)] border-t border-[var(--border-hairline)] pt-2">
+                    <summary className="cursor-pointer font-mono hover:text-[var(--text-primary)]">
+                      Trace ({msg.toolTrace.length} {msg.toolTrace.length === 1 ? 'step' : 'steps'})
+                    </summary>
+                    <ul className="mt-1.5 space-y-1 pl-3 list-disc font-mono">
+                      {msg.toolTrace.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {msg.diagnostic && (
+                  <div className="p-2 rounded bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[11px] text-[var(--text-primary)]">
+                    <strong className="font-medium text-[var(--amber)]">Provider note:</strong>{' '}
+                    {msg.diagnostic}
+                  </div>
+                )}
+                {msg.fallbackUsed && !msg.diagnostic && (
+                  <div className="text-[10px] font-mono text-[var(--amber)]">
+                    Graph-curated local response
+                  </div>
+                )}
+                {msg.actions && msg.actions.length > 0 && (
+                  <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1.5">
+                    {msg.actions.map((act) => (
+                      <button
+                        key={act.id}
+                        type="button"
+                        onClick={() => handleAction(act)}
+                        className="w-full p-2.5 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] hover:border-[var(--accent-border)] flex items-center justify-between gap-2 text-left transition-colors duration-150"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-medium text-[var(--text-primary)] truncate">
+                            {act.label}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                            {act.reason}
+                          </div>
+                        </div>
+                        <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" strokeWidth={1.75} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+          {busy && (
+            <div className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Checking your progress…</span>
+            </div>
+          )}
+        </div>
 
-      {/* Input */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void sendQuestion(input);
-        }}
-        className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] flex items-center gap-2"
-      >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask where/how/when to start, or any math/AI doubt…"
-          aria-label="Ask Math-to-AI Study Advisor"
-          maxLength={800}
-          className="flex-1 h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
-        />
-        <button
-          type="submit"
-          disabled={busy || input.trim().length < 2}
-          aria-label="Send question"
-          className="h-10 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-ink)] text-xs font-medium inline-flex items-center gap-1.5 transition-colors duration-150"
+        {/* Input */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendQuestion(input);
+          }}
+          className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] flex items-center gap-2"
         >
-          <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
-          <span>Ask</span>
-        </button>
-      </form>
-    </aside>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask where to start or any math/AI doubt…"
+            aria-label="Ask Math-to-AI Study Advisor"
+            maxLength={800}
+            className="flex-1 h-9 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
+          />
+          <button
+            type="submit"
+            disabled={busy || input.trim().length < 2}
+            aria-label="Send question"
+            className="h-9 px-3 rounded-lg tactile-cta disabled:opacity-45 text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Ask</span>
+          </button>
+        </form>
+      </aside>
+    </>
   );
 }

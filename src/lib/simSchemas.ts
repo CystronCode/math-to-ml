@@ -11,6 +11,10 @@ export const simLabMissionSchema = z.object({
 export const simSliderSchema = z.object({
   key: z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]{0,16}$/),
   label: z.string().min(1).max(40),
+  symbol: z.string().max(24).optional(),
+  description: z.string().max(160).optional(),
+  formulaRole: z.string().max(48).optional(),
+  effectHint: z.string().max(140).optional(),
   min: z.number().finite(),
   max: z.number().finite(),
   step: z.number().positive().finite(),
