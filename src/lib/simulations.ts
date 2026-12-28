@@ -375,7 +375,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'distribution',
     title: 'Gaussian Distributions, Divergence & Reparameterization',
     subtitle: 'Compare reference distribution p(x) against model q(x) and watch exact KL divergence respond.',
-    shortExample: 'Language model training: p(x) is real human text and q(x) is your model. When q(x) is shifted or too narrow, D_KL spikes because real words surprise it.',
+    shortExample: 'Language model training: $p(x)$ is real human text and $q(x)$ is your model. When $q(x)$ is shifted or too narrow, $D_{\\text{KL}}$ spikes because real words surprise it.',
     formulaLatex: 'D_{\\text{KL}}(p \\| q) = \\ln\\frac{\\sigma_q}{\\sigma_p} + \\frac{\\sigma_p^2 + (\\mu_p - \\mu_q)^2}{2\\sigma_q^2} - \\tfrac{1}{2}',
     axes: { x: 'Random Variable x', y: 'Probability Density f(x)' },
     legend: [
@@ -1065,10 +1065,10 @@ export const SIM_LAB_MISSIONS: Record<VizType, SimLabMission> = {
   distribution: {
     id: 'mission-dist',
     prompt:
-      'Drive KL divergence D_KL(P || Q) near zero by matching model mean μ_Q within 0.1 of μ_P and spread σ_Q within 0.1 of σ_P.',
-    hint: 'Move μ_Q close to 0.0 and σ_Q close to 0.8 (matching P).',
+      'Drive KL divergence $D_{\\text{KL}}(P \\| Q)$ near zero by matching model mean $\\mu_Q$ within $0.1$ of $\\mu_P$ and spread $\\sigma_Q$ within $0.1$ of $\\sigma_P$.',
+    hint: 'Move $\\mu_Q$ close to $0.0$ and $\\sigma_Q$ close to $0.8$ (matching $P$).',
     successPredicate: 'abs(meanq - meanp) <= 0.1 && abs(stdq - stdp) <= 0.1',
-    successSummary: 'Verified: D_KL(P || Q) vanishes if and only if model Q matches target P.',
+    successSummary: 'Verified: $D_{\\text{KL}}(P \\| Q)$ vanishes if and only if model $Q$ matches target $P$.',
   },
   activation: {
     id: 'mission-act',
@@ -1097,10 +1097,10 @@ export const SIM_LAB_MISSIONS: Record<VizType, SimLabMission> = {
   attention: {
     id: 'mission-attn',
     prompt:
-      'Scale head dimension d_k >= 128 with strong Query-Key match (>= 0.70) to compare scaled 1/√d_k weights against unscaled saturation.',
-    hint: 'Drag Key Dimension d_k to 128+ and Query Match to 0.75.',
+      'Scale head dimension $d_k \\ge 128$ with strong Query-Key match ($\\ge 0.70$) to compare scaled $1/\\sqrt{d_k}$ weights against unscaled saturation.',
+    hint: 'Drag Key Dimension $d_k$ to $128+$ and Query Match to $0.75$.',
     successPredicate: 'dimk >= 128 && querymatch >= 0.7',
-    successSummary: 'Verified: dividing by √d_k prevents Softmax saturation in wide attention heads.',
+    successSummary: 'Verified: dividing by $\\sqrt{d_k}$ prevents Softmax saturation in wide attention heads.',
   },
   shapley: {
     id: 'mission-shap',

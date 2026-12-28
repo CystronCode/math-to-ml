@@ -23,6 +23,7 @@ import {
 } from '@/lib/simulations';
 import { useVizTheme } from '@/lib/useVizTheme';
 import { KaTeXFormula } from '@/components/KaTeXFormula';
+import { MathRichText } from '@/components/MathRichText';
 
 interface CanvasVisualizerProps {
   vizType: VizType;
@@ -820,14 +821,18 @@ export function CanvasVisualizer({
             </button>
           )}
         </div>
-        <p className="text-[var(--text-primary)] leading-relaxed">{activeMission.prompt}</p>
+        <p className="text-[var(--text-primary)] leading-relaxed">
+          <MathRichText text={activeMission.prompt} />
+        </p>
         {showMissionHint && !(missionCompleted || missionSatisfied) && (
-          <p className="text-[var(--text-secondary)]">{activeMission.hint}</p>
+          <p className="text-[var(--text-secondary)]">
+            <MathRichText text={activeMission.hint} />
+          </p>
         )}
         {(missionCompleted || missionSatisfied) && (
           <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
-            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>{activeMission.successSummary}</span>
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+            <MathRichText text={activeMission.successSummary} />
           </div>
         )}
       </div>
@@ -860,7 +865,7 @@ export function CanvasVisualizer({
           <span className="font-mono text-[11px] font-medium text-[var(--text-primary)] mr-1.5">
             Example:
           </span>
-          {spec.shortExample}
+          <MathRichText text={spec.shortExample} />
         </div>
       </div>
 
