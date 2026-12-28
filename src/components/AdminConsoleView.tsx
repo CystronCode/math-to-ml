@@ -142,7 +142,7 @@ export function AdminConsoleView() {
           Curriculum Authoring Console
         </h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          Create new Math → AI lessons, review AI-generated drafts, and publish approved concepts
+          Create new Math2ML lessons, review AI-generated drafts, and publish approved concepts
           to the live curriculum.
         </p>
       </div>

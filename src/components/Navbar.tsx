@@ -128,12 +128,12 @@ export function Navbar() {
           >
             <img
               src="/logo.jpg"
-              alt="Math → AI logo"
+              alt="Math2ML logo"
               className="w-8 h-8 rounded-xl object-cover border border-[var(--border-hairline)] shadow-xs"
             />
             <div className="leading-tight hidden sm:block">
               <div className="font-display text-base font-semibold text-[var(--text-primary)] leading-none">
-                Math → AI
+                Math2ML
               </div>
             </div>
           </Link>

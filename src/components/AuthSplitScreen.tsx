@@ -240,11 +240,11 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
           <div className="flex items-center gap-3">
             <img
               src="/logo.jpg"
-              alt="Math → AI logo"
+              alt="Math2ML logo"
               className="w-8 h-8 rounded-lg object-cover border border-[var(--border-hairline)]"
             />
             <span className="font-display text-lg font-medium text-[var(--text-primary)]">
-              Math → AI
+              Math2ML
             </span>
           </div>
           <span className="text-xs font-mono text-[var(--text-secondary)]">
@@ -779,7 +779,7 @@ export function AuthSplitScreen({ initialMode }: AuthSplitScreenProps) {
                       ? 'Send reset instructions'
                       : mode === 'signup'
                         ? 'Create account and continue'
-                        : 'Sign in to Math → AI'}
+                        : 'Sign in to Math2ML'}
                   </span>
                 </button>
               </form>

@@ -29,8 +29,8 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: 'Math → AI — Standalone Student Learning Portal',
-    template: '%s · Math → AI',
+    default: 'Math2ML — Standalone Student Learning Portal',
+    template: '%s · Math2ML',
   },
   description:
     'Interactive Sem 1–7 mathematics-to-machine-learning student workspace featuring 28 connected concepts, multi-parameter 2D/3D simulations, equation-to-NumPy breakdowns, and a study tutor.',
