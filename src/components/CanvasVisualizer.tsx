@@ -856,6 +856,12 @@ export function CanvasVisualizer({
             {readout}
           </div>
         </div>
+        <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-secondary)] leading-relaxed">
+          <span className="font-mono text-[11px] font-medium text-[var(--text-primary)] mr-1.5">
+            Example:
+          </span>
+          {spec.shortExample}
+        </div>
       </div>
 
       {/* Compact Live Equation */}

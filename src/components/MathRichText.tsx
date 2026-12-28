@@ -253,7 +253,7 @@ export function MathRichText({ text, className = '' }: MathRichTextProps) {
           return (
             <span
               key={`md-${idx}`}
-              className="block my-2 max-w-full overflow-x-auto overflow-y-hidden py-0.5"
+              className="block my-2 max-w-full overflow-x-auto overflow-y-hidden no-scrollbar py-0.5"
               dangerouslySetInnerHTML={{ __html: res.html }}
             />
           );
@@ -261,7 +261,7 @@ export function MathRichText({ text, className = '' }: MathRichTextProps) {
         return (
           <span
             key={`mi-${idx}`}
-            className="inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden"
+            className="katex-inline"
             dangerouslySetInnerHTML={{ __html: res.html }}
           />
         );

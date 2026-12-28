@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import {
   Check,
   Loader2,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   Send,
   Settings2,
@@ -61,6 +63,16 @@ export function AgenticTutorDrawer({
 
   const [messages, setMessages] = useState<TutorMessage[]>(() => loadTutorThread(concept.id));
   const [input, setInput] = useState('');
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [expanded]);
   const [busy, setBusy] = useState(false);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [undoMap, setUndoMap] = useState<Record<string, () => void>>({});
@@ -281,11 +293,30 @@ export function AgenticTutorDrawer({
     `Give me a simulation parameter experiment to see a failure mode.`,
   ];
 
+  const agenticChips = [
+    { label: 'Quiz me', prompt: `Give me 1 quick conceptual question on ${concept.title} to test my intuition, wait for my answer.` },
+    { label: 'Break the visual', prompt: `Suggest a simulation preset or parameter change to show a failure mode of ${concept.title}.` },
+    { label: 'Line-by-line code', prompt: `Trace the NumPy code for ${concept.title} line by line.` },
+    { label: 'Simpler analogy', prompt: `Explain ${concept.title} with a simpler everyday analogy.` },
+  ];
+
   return (
-    <aside
-      aria-label="Math-to-ML Study Tutor"
-      className="view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-104px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden"
-    >
+    <>
+      {expanded && (
+        <div
+          aria-hidden="true"
+          onClick={() => setExpanded(false)}
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs"
+        />
+      )}
+      <aside
+        aria-label="Math-to-ML Study Tutor"
+        className={
+          expanded
+            ? 'popover-enter fixed inset-4 sm:inset-6 lg:inset-y-8 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(880px,92vw)] z-50 flex flex-col rounded-2xl glass-panel border border-[var(--border-strong)] shadow-2xl overflow-hidden'
+            : 'view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-104px)] lg:sticky lg:top-[80px] flex flex-col rounded-t-2xl lg:rounded-2xl glass-panel border border-[var(--border-strong)] overflow-hidden'
+        }
+      >
       {/* Quiet Editorial Drawer Header (No Icon Tile) */}
       <div className="px-4 py-3 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -313,7 +344,23 @@ export function AgenticTutorDrawer({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => setExpanded((e) => !e)}
+            aria-label={expanded ? 'Collapse AI Tutor' : 'Expand AI Tutor'}
+            title={expanded ? 'Collapse to sidebar (Esc)' : 'Expand to full study view'}
+            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
+          >
+            {expanded ? (
+              <Minimize2 className="w-4 h-4" strokeWidth={1.75} />
+            ) : (
+              <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setExpanded(false);
+              onClose();
+            }}
             aria-label="Close AI Tutor drawer"
             className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface)] transition-colors duration-150"
           >
@@ -530,6 +577,20 @@ export function AgenticTutorDrawer({
         }}
         className="p-3 border-t border-[var(--border-hairline)] bg-[var(--surface)] space-y-2"
       >
+        {messages.length > 0 && !busy && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar masked-edges-x pb-0.5">
+            {agenticChips.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => void sendQuestion(chip.prompt)}
+                className="px-2.5 py-1 rounded-full border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] hover:text-[var(--accent)] text-[11px] font-medium text-[var(--text-secondary)] whitespace-nowrap shrink-0 transition-colors duration-150"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -567,5 +628,6 @@ export function AgenticTutorDrawer({
         )}
       </form>
     </aside>
+    </>
   );
 }

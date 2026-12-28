@@ -19,13 +19,13 @@ export function KaTeXFormula({
   if (!rendered.ok) {
     return displayMode ? (
       <div
-        className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-[var(--text-primary)] ${className}`}
+        className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden no-scrollbar font-mono text-xs text-[var(--text-primary)] ${className}`}
       >
         {latex}
       </div>
     ) : (
       <span
-        className={`katex-wrap inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden font-mono text-xs text-[var(--text-primary)] ${className}`}
+        className={`katex-wrap font-mono text-xs text-[var(--text-primary)] ${className}`}
       >
         {latex}
       </span>
@@ -35,7 +35,7 @@ export function KaTeXFormula({
   if (!displayMode) {
     return (
       <span
-        className={`katex-wrap inline-block align-baseline max-w-full overflow-x-auto overflow-y-hidden ${className}`}
+        className={`katex-wrap ${className}`}
         dangerouslySetInnerHTML={{ __html: rendered.html }}
       />
     );
@@ -43,7 +43,7 @@ export function KaTeXFormula({
 
   return (
     <div
-      className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden py-0.5 ${className}`}
+      className={`katex-wrap max-w-full overflow-x-auto overflow-y-hidden no-scrollbar py-0.5 ${className}`}
       dangerouslySetInnerHTML={{ __html: rendered.html }}
     />
   );

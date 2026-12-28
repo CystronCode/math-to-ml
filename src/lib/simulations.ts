@@ -30,6 +30,7 @@ export interface SimSpec {
   vizType: VizType;
   title: string;
   subtitle: string;
+  shortExample: string;
   formulaLatex: string;
   axes: { x: string; y: string; z?: string };
   legend: SimLegendItem[];
@@ -42,6 +43,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'gd',
     title: 'Gradient Descent & Curvature Landscape',
     subtitle: 'Observe how step size, bowl steepness, and momentum control convergence vs. divergence.',
+    shortExample: 'Training a neural net: if learning rate η is too large for a steep loss valley, weights overshoot and loss explodes instead of settling at the minimum.',
     formulaLatex: 'L(w) = \\tfrac{1}{2} a w^2,\\quad w_{t+1} = w_t - \\eta (a w_t) + \\beta v_t',
     axes: { x: 'Weight w₁', y: 'Loss L(w)', z: 'Weight w₂' },
     legend: [
@@ -143,6 +145,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'dot',
     title: 'Vector Alignment, Magnitudes & Cosine Similarity',
     subtitle: 'Change both vector lengths and angle to separate directional alignment from magnitude scaling.',
+    shortExample: 'Semantic search: two sentence embeddings pointing in the same direction (θ ≈ 0°) have high cosine similarity even if one document is much longer.',
     formulaLatex: 'a \\cdot b = \\|a\\|_2 \\|b\\|_2 \\cos(\\theta),\\quad \\cos(\\theta) = \\frac{a \\cdot b}{\\|a\\|_2 \\|b\\|_2}',
     axes: { x: 'Feature x₁', y: 'Feature x₂', z: 'Feature x₃' },
     legend: [
@@ -211,6 +214,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'linear_transform',
     title: '2D Linear Transformation, Determinant & Eigen/SVD Geometry',
     subtitle: 'Watch how matrix A warps the unit grid and unit circle into an ellipse with singular values σ₁, σ₂.',
+    shortExample: 'A neural layer Wx stretches space along important feature directions and squashes redundant ones; det(A) = 0 means information is collapsed.',
     formulaLatex: 'y = A x = \\begin{bmatrix} a_{11} & a_{12} \\\\ a_{21} & a_{22} \\end{bmatrix} x,\\quad \\det(A) = a_{11}a_{22} - a_{12}a_{21}',
     axes: { x: 'Transformed x₁', y: 'Transformed x₂' },
     legend: [
@@ -290,6 +294,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'pca',
     title: 'PCA Maximum-Variance Projection',
     subtitle: 'Rotate the candidate principal axis and inspect true empirical captured variance of the data cloud.',
+    shortExample: 'Compressing 1,000-D image pixels: PCA finds the axis u where data points spread out most so you keep maximum signal in fewer dimensions.',
     formulaLatex: '\\max_{\\|u\\|_2 = 1} \\; u^\\top \\Sigma u,\\quad \\text{Explained Ratio} = \\frac{\\operatorname{Var}(X u)}{\\operatorname{tr}(\\Sigma)}',
     axes: { x: 'Centered Feature x₁', y: 'Centered Feature x₂', z: 'Centered Feature x₃' },
     legend: [
@@ -370,6 +375,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'distribution',
     title: 'Gaussian Distributions, Divergence & Reparameterization',
     subtitle: 'Compare reference distribution p(x) against model q(x) and watch exact KL divergence respond.',
+    shortExample: 'Language model training: p(x) is real human text and q(x) is your model. When q(x) is shifted or too narrow, D_KL spikes because real words surprise it.',
     formulaLatex: 'D_{\\text{KL}}(p \\| q) = \\ln\\frac{\\sigma_q}{\\sigma_p} + \\frac{\\sigma_p^2 + (\\mu_p - \\mu_q)^2}{2\\sigma_q^2} - \\tfrac{1}{2}',
     axes: { x: 'Random Variable x', y: 'Probability Density f(x)' },
     legend: [
@@ -448,6 +454,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'activation',
     title: 'Activation Curves, Local Derivatives & Saturation',
     subtitle: 'Move pre-activation z to inspect Sigmoid saturation versus ReLU / Leaky ReLU gradient survival.',
+    shortExample: 'Deep networks: when Sigmoid receives large |z|, its slope σ′(z) ≈ 0 and learning stalls (vanishing gradient), whereas ReLU keeps slope = 1 for z > 0.',
     formulaLatex: "\\sigma(z) = \\frac{1}{1+e^{-z}},\\quad \\sigma'(z) = \\sigma(z)(1-\\sigma(z)) \\le 0.25",
     axes: { x: 'Pre-Activation z', y: 'Activation f(z) & Slope' },
     legend: [
@@ -526,6 +533,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'backprop',
     title: 'Multi-Layer Gradient Flow & Residual / LSTM Highway',
     subtitle: 'Track how upstream gradients shrink, explode, or stabilize across L layers or time steps.',
+    shortExample: '50-layer ResNet vs. plain MLP: skip connections (g > 0) give gradients a highway back to layer 1 instead of multiplying by <1 fifty times.',
     formulaLatex: '\\left\\|\\frac{\\partial L}{\\partial h_0}\\right\\| \\approx \\bigl(g + (1-g)\\,|f^{\\prime}(z)|\\,\\|W\\|\\bigr)^L',
     axes: { x: 'Layer / Time Step (Output → Input)', y: 'Relative Gradient Magnitude' },
     legend: [
@@ -604,6 +612,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'softmax',
     title: 'Temperature-Scaled Softmax & Cross-Entropy Loss',
     subtitle: 'Adjust temperature T and class logits to inspect probability concentration and loss gradient.',
+    shortExample: 'LLM next-token sampling: low temperature T → 0.2 makes the model pick the top word confidently; high T → 2.0 flattens probabilities for creative variety.',
     formulaLatex: 'p_i = \\frac{e^{(z_i - z_{\\max})/T}}{\\sum_j e^{(z_j - z_{\\max})/T}},\\quad \\mathcal{L}_{\\text{CE}} = -\\ln(p_{\\text{target}})',
     axes: { x: 'Class Label', y: 'Predicted Probability p_i' },
     legend: [
@@ -681,6 +690,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'attention',
     title: 'Scaled Dot-Product Attention & √d_k Stabilization',
     subtitle: 'Compare unscaled vs. 1/√d_k scaled token attention weights as head dimension d_k grows.',
+    shortExample: 'Transformer self-attention: without dividing by √d_k, large dot products push softmax into near-zero gradients, freezing token-to-token learning.',
     formulaLatex: '\\operatorname{Attn}(Q, K, V) = \\softmax\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}}\\right) V',
     axes: { x: 'Key Token Position', y: 'Attention Weight α_i' },
     legend: [
@@ -758,6 +768,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'shapley',
     title: 'Shapley Attribution & Integrated Gradients Completeness',
     subtitle: 'Verify that individual feature attributions sum exactly to f(x) − f(baseline) even with feature synergy.',
+    shortExample: 'Credit scoring explainability: Shapley values split a loan approval score fairly between income (x₁) and credit history (x₂), even when they interact.',
     formulaLatex: '\\phi_1 + \\phi_2 = f(x_1, x_2) - f(x_1^{\\prime}, x_2^{\\prime}),\\quad f(x) = 2x_1 + 3x_2 + w_{12} x_1 x_2',
     axes: { x: 'Attribution Component', y: 'Contribution to Prediction' },
     legend: [
@@ -836,6 +847,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'rl_bellman',
     title: 'Bellman Value Propagation Along an MDP Corridor',
     subtitle: 'See how discount factor γ and step cost shape long-horizon state values V*(s) backward from the goal.',
+    shortExample: 'Robot navigation: with γ near 1, the robot values distant rewards and plans a full path; with γ near 0, it only cares about immediate step penalties.',
     formulaLatex: 'V^*(s_i) = \\max\\bigl(0,\\; r_{\\text{step}} + \\gamma V^*(s_{i+1})\\bigr),\\quad V^*(s_{\\text{goal}}) = R_{\\text{goal}}',
     axes: { x: 'State Along Corridor (s₀ → Goal)', y: 'Optimal State Value V*(s)' },
     legend: [
@@ -913,6 +925,7 @@ export const SIMULATION_SPECS: Record<VizType, SimSpec> = {
     vizType: 'drift_fairness',
     title: 'Cohort Fairness Parity & Streaming Drift (PSI)',
     subtitle: 'Adjust decision threshold τ and live stream shift Δμ to inspect Demographic Parity gap and PSI drift alerts.',
+    shortExample: 'Production hiring/fraud model: when user demographics shift over time (Δμ), PSI triggers a drift alert and approval parity Δ_DP can widen.',
     formulaLatex: '\\Delta_{\\text{DP}} = |P(\\hat{Y}=1|A=0)-P(\\hat{Y}=1|A=1)|,\\quad \\text{PSI} = \\sum_i (q_i - p_i)\\ln(q_i/p_i)',
     axes: { x: 'Score / Feature Bin', y: 'Bin Share / Approval Rate' },
     legend: [
