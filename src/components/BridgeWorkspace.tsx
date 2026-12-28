@@ -717,41 +717,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 </div>
               )}
 
-              {conceptMistakes.length > 0 && (
-                <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-4 space-y-2">
-                  <div className="text-xs font-semibold text-[var(--amber)]">
-                    Active misconception to resolve ({conceptMistakes.length})
-                  </div>
-                  {conceptMistakes.map((m) => (
-                    <div
-                      key={m.id}
-                      className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-medium text-[var(--text-primary)]">
-                          <MathRichText text={m.question} />
-                        </div>
-                        <p className="text-[var(--text-secondary)]">
-                          <MathRichText text={m.thinkingError} />
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void resolveMistake(m.id);
-                          recordAttemptDomino(concept.id, concept.prereqs, true, 0.5);
-                          showToast('Cleared misconception · Understanding updated');
-                        }}
-                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage)] text-xs font-medium shrink-0"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        <span>Got it</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* LEFT PANE (5/12): Equations + Compact Proof Stepper + Concise Story Tabs */}
                 <div className="lg:col-span-5 rounded-xl glass-panel p-5 space-y-4">
@@ -1074,6 +1039,41 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   )}
                 </div>
               </div>
+
+              {conceptMistakes.length > 0 && (
+                <div className="rounded-xl bg-[var(--amber-soft)] border border-[var(--amber-border)] p-4 space-y-2">
+                  <div className="text-xs font-semibold text-[var(--amber)]">
+                    Active misconception to resolve ({conceptMistakes.length})
+                  </div>
+                  {conceptMistakes.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-3 rounded-lg bg-[var(--surface)] border border-[var(--border-hairline)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-medium text-[var(--text-primary)]">
+                          <MathRichText text={m.question} />
+                        </div>
+                        <p className="text-[var(--text-secondary)]">
+                          <MathRichText text={m.thinkingError} />
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveMistake(m.id);
+                          recordAttemptDomino(concept.id, concept.prereqs, true, 0.5);
+                          showToast('Cleared misconception · Understanding updated');
+                        }}
+                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--sage-soft)] border border-[var(--sage-border)] text-[var(--sage)] text-xs font-medium shrink-0"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Got it</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <SectionResourcesStrip
                 title="Visual Guides & Intuitive Walkthroughs"
