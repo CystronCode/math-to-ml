@@ -567,7 +567,7 @@ export function ThreeMathVisualizer({
       </div>
 
       <div
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+        className="flex flex-wrap items-center gap-1.5"
         role="group"
         aria-label="3D presets"
       >
@@ -584,46 +584,44 @@ export function ThreeMathVisualizer({
         ))}
       </div>
 
-      {/* Unified Lab Mission Verification Card (matches 2D & Dynamic visualizers) */}
+      {/* Compact Auto-Verifying Lab Mission Strip */}
       <div
-        className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+        className={`px-3 py-2 rounded-lg border text-xs space-y-1 transition-colors duration-150 ${
           missionCompleted || missionSatisfied
             ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
-            : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+            : 'bg-[var(--amber-soft)]/50 border-[var(--amber-border)]'
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`font-mono text-[11px] font-medium ${
-              missionCompleted || missionSatisfied
-                ? 'text-[var(--sage)]'
-                : 'text-[var(--amber)]'
-            }`}
-          >
-            {missionCompleted || missionSatisfied
-              ? 'Hands-on Lab Mission · Verified'
-              : 'Hands-on Lab Mission · Manipulate parameters to verify'}
-          </span>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[var(--text-primary)] leading-snug">
+            <span
+              className={`font-mono text-[10px] uppercase tracking-wider font-semibold mr-1.5 ${
+                missionCompleted || missionSatisfied
+                  ? 'text-[var(--sage)]'
+                  : 'text-[var(--amber)]'
+              }`}
+            >
+              {missionCompleted || missionSatisfied ? 'Verified' : 'Mission'}
+            </span>
+            <MathRichText text={activeMission.prompt} />
+          </p>
           {!(missionCompleted || missionSatisfied) && (
             <button
               type="button"
               onClick={() => setShowMissionHint((v) => !v)}
-              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+              className="text-[11px] font-medium text-[var(--accent)] hover:underline shrink-0"
             >
-              {showMissionHint ? 'Hide hint' : 'Hint'}
+              {showMissionHint ? 'Hide' : 'Hint'}
             </button>
           )}
         </div>
-        <p className="text-[var(--text-primary)] leading-relaxed">
-          <MathRichText text={activeMission.prompt} />
-        </p>
         {showMissionHint && !(missionCompleted || missionSatisfied) && (
-          <p className="text-[var(--text-secondary)]">
+          <p className="text-[11px] text-[var(--text-secondary)]">
             <MathRichText text={activeMission.hint} />
           </p>
         )}
         {(missionCompleted || missionSatisfied) && (
-          <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--sage)]">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <MathRichText text={activeMission.successSummary} />
           </div>
@@ -667,8 +665,8 @@ export function ThreeMathVisualizer({
         </div>
       </div>
 
-      {/* Primary Controls with Visible Formula-Factor Explanations */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+      {/* Primary Controls */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {primaryParams.map((p) => (
           <SimParameterCard
             key={p.key}

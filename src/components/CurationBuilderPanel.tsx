@@ -36,7 +36,7 @@ const FOCUS_LABELS: Record<StepFocus, string> = {
   derivation_check: 'Derivation',
 };
 
-export function CurationBuilderPanel() {
+export function CurationBuilderPanel({ onClose }: { onClose?: () => void } = {}) {
   const {
     user,
     preferences,
@@ -140,25 +140,36 @@ export function CurationBuilderPanel() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
           <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
-          <span>Build a custom study path</span>
+          <span>Study Path</span>
         </div>
-        {curatedTrack && (
-          <button
-            type="button"
-            onClick={() => {
-              const prev = curatedTrack;
-              void setCuratedTrack(null);
-              showToast('Cleared active track', {
-                label: 'Undo',
-                onClick: () => void setCuratedTrack(prev),
-              });
-            }}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-faint)] hover:text-[var(--crimson)] transition-colors"
-          >
-            <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
-            <span>Clear track</span>
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {curatedTrack && (
+            <button
+              type="button"
+              onClick={() => {
+                const prev = curatedTrack;
+                void setCuratedTrack(null);
+                showToast('Cleared active track', {
+                  label: 'Undo',
+                  onClick: () => void setCuratedTrack(prev),
+                });
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-faint)] hover:text-[var(--crimson)] transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
+              <span>Clear</span>
+            </button>
+          )}
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-[11px] font-medium text-[var(--text-faint)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              Hide
+            </button>
+          )}
+        </div>
       </div>
 
       <form
@@ -187,13 +198,13 @@ export function CurationBuilderPanel() {
               <span>Building…</span>
             </>
           ) : (
-            <span>Build Path</span>
+            <span>Build</span>
           )}
         </button>
       </form>
 
-      {/* Preset Chips */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+      {/* Wrapping Preset Chips — zero horizontal clipping */}
+      <div className="flex flex-wrap items-center gap-1.5 py-0.5">
         {CURATION_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -252,9 +263,10 @@ export function CurationBuilderPanel() {
                         ? `/topic/${nextIncompleteStep.conceptId}?focus=${nextIncompleteStep.focus}`
                         : `/concept/${nextIncompleteStep.conceptId}?focus=${nextIncompleteStep.focus}`
                     }
+                    title={`Continue: ${nextIncompleteStep.title}`}
                     className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg tactile-cta text-xs font-medium"
                   >
-                    <span className="max-w-[160px] truncate">Continue: {nextIncompleteStep.title}</span>
+                    <span>Continue</span>
                     <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                   </Link>
                 );
@@ -265,7 +277,7 @@ export function CurationBuilderPanel() {
                 onClick={() => setStepsExpanded((v) => !v)}
                 className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
-                <span>{stepsExpanded ? 'Hide' : 'Edit steps'}</span>
+                <span>{stepsExpanded ? 'Hide' : 'Steps'}</span>
                 {stepsExpanded ? (
                   <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
                 ) : (
@@ -347,8 +359,9 @@ export function CurationBuilderPanel() {
                         </button>
                       </div>
 
-                      <p className="text-[11px] text-[var(--text-secondary)] line-clamp-1">
-                        {step.reason}
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {step.sem ? `Sem ${step.sem}` : 'Dynamic'}
+                        {step.domain ? ` · ${step.domain}` : ''}
                       </p>
 
                       {/* Previously unexposed controls: reorder step & switch focus mode */}

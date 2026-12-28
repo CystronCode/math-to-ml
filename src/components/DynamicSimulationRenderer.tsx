@@ -245,39 +245,41 @@ export function DynamicSimulationRenderer({
         </button>
       </div>
 
-      {/* Interactive Hands-On Lab Mission */}
+      {/* Compact Hands-On Lab Mission */}
       {activeMission && (
         <div
-          className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+          className={`px-3 py-2 rounded-lg border text-xs space-y-1 transition-colors duration-150 ${
             isDone
               ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
-              : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+              : 'bg-[var(--amber-soft)]/50 border-[var(--amber-border)]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span
-              className={`font-mono text-[11px] font-medium ${
-                isDone ? 'text-[var(--sage)]' : 'text-[var(--amber)]'
-              }`}
-            >
-              {isDone ? 'Hands-on Lab Mission · Verified' : 'Hands-on Lab Mission · Drag sliders below'}
-            </span>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-[var(--text-primary)] leading-snug">
+              <span
+                className={`font-mono text-[10px] uppercase tracking-wider font-semibold mr-1.5 ${
+                  isDone ? 'text-[var(--sage)]' : 'text-[var(--amber)]'
+                }`}
+              >
+                {isDone ? 'Verified' : 'Mission'}
+              </span>
+              {activeMission.prompt}
+            </p>
             {!isDone && (
               <button
                 type="button"
                 onClick={() => setShowHint((v) => !v)}
-                className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline shrink-0"
               >
-                {showHint ? 'Hide hint' : 'Need a hint?'}
+                {showHint ? 'Hide' : 'Hint'}
               </button>
             )}
           </div>
-          <p className="text-[var(--text-primary)] leading-relaxed">{activeMission.prompt}</p>
           {showHint && !isDone && (
-            <p className="text-[var(--text-secondary)]">{activeMission.hint}</p>
+            <p className="text-[11px] text-[var(--text-secondary)]">{activeMission.hint}</p>
           )}
           {isDone && (
-            <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--sage)]">
               <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>{activeMission.successSummary}</span>
             </div>
@@ -286,7 +288,7 @@ export function DynamicSimulationRenderer({
       )}
 
       <div className="rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface)]">
-        <canvas ref={canvasRef} className="w-full h-[240px] block" />
+        <canvas ref={canvasRef} className="w-full h-[215px] block" />
         {exprError && (
           <div className="px-3 py-2 text-xs text-[var(--crimson)] bg-[var(--crimson-soft)] border-t border-[var(--crimson-border)]">
             {exprError}
@@ -294,14 +296,8 @@ export function DynamicSimulationRenderer({
         )}
       </div>
 
-      {spec.formulaLatex && (
-        <div className="px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs">
-          <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
-        </div>
-      )}
-
       {spec.sliders.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {spec.sliders.map((s) => (
             <SimParameterCard
               key={s.key}
@@ -319,6 +315,12 @@ export function DynamicSimulationRenderer({
               }
             />
           ))}
+        </div>
+      )}
+
+      {spec.formulaLatex && (
+        <div className="px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs">
+          <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
         </div>
       )}
     </div>

@@ -22,9 +22,9 @@ import {
   computeStudyStreak,
 } from '@/lib/studyStreak';
 import { noteSchema } from '@/lib/validation';
-import type { LearnerMemoryProfile, MasteryStatus } from '@/lib/types';
+import type { LearnerMemoryProfile } from '@/lib/types';
 
-type FilterType = 'all' | MasteryStatus | 'untagged';
+type FilterType = 'all' | 'mastered' | 'review' | 'untagged';
 type ProgressTab = 'mastery' | 'gaps' | 'library' | 'settings';
 
 export function MySemesterView() {
@@ -40,7 +40,6 @@ export function MySemesterView() {
     generatedConcepts,
     learnerMemory,
     masteryBeliefs,
-    setPreferencesOpen,
     setConceptStatus,
     resolveWeakPrerequisite,
     resolveMistake,
@@ -85,21 +84,28 @@ export function MySemesterView() {
     [showAll, semMin, semMax]
   );
 
-  const solid = list.filter((c) => progress[c.id] === 'solid').length;
-  const clear = list.filter((c) => progress[c.id] === 'getting_clear').length;
-  const refresh = list.filter((c) => progress[c.id] === 'refresh').length;
+  const mastered = list.filter((c) => progress[c.id] === 'solid').length;
+  const inReview = list.filter(
+    (c) => progress[c.id] === 'refresh' || progress[c.id] === 'getting_clear'
+  ).length;
+  const untagged = list.length - mastered - inReview;
 
-  const totalSolidAll = CONCEPTS.filter((c) => progress[c.id] === 'solid').length;
-  const solidPct = list.length ? Math.round((solid / list.length) * 100) : 0;
-  const clearPct = list.length ? Math.round((clear / list.length) * 100) : 0;
-  const refreshPct = list.length ? Math.round((refresh / list.length) * 100) : 0;
+  const totalMasteredAll = CONCEPTS.filter((c) => progress[c.id] === 'solid').length;
+  const masteredPct = list.length ? Math.round((mastered / list.length) * 100) : 0;
+  const reviewPct = list.length ? Math.round((inReview / list.length) * 100) : 0;
 
   const filtered = useMemo(() => {
     const q = checklistSearch.trim().toLowerCase();
     return list.filter((c) => {
       const cf = progress[c.id];
       const matchesStatus =
-        filter === 'all' ? true : filter === 'untagged' ? !cf : cf === filter;
+        filter === 'all'
+          ? true
+          : filter === 'mastered'
+            ? cf === 'solid'
+            : filter === 'review'
+              ? cf === 'refresh' || cf === 'getting_clear'
+              : !cf;
       const matchesQuery =
         !q ||
         c.title.toLowerCase().includes(q) ||
@@ -162,13 +168,13 @@ export function MySemesterView() {
 
   const tabs: Array<{ id: ProgressTab; label: string; badge?: number }> = [
     { id: 'mastery', label: 'Mastery', badge: list.length },
-    { id: 'gaps', label: 'Review & Gaps', badge: weakQueue.length + mistakes.length },
+    { id: 'gaps', label: 'Gaps', badge: weakQueue.length + mistakes.length },
     {
       id: 'library',
-      label: 'Library & Notes',
+      label: 'Library',
       badge: bridgeCards.length + generatedList.length + Object.keys(notes).length,
     },
-    { id: 'settings', label: 'Study Profile' },
+    { id: 'settings', label: 'Profile' },
   ];
 
   return (
@@ -184,18 +190,11 @@ export function MySemesterView() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setPreferencesOpen(true)}
-            className="h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors"
-          >
-            Stage &amp; goal
-          </button>
           <Link
             href="/map"
             className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg tactile-cta text-xs font-medium"
           >
-            <span>Open Map</span>
+            <span>Map</span>
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </Link>
         </div>
@@ -204,28 +203,28 @@ export function MySemesterView() {
       {/* Compact KPI Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-xl glass-panel p-4 space-y-0.5">
-          <div className="text-[11px] font-medium text-[var(--text-faint)]">Mastered (All)</div>
+          <div className="text-[11px] font-medium text-[var(--text-faint)]">Mastered</div>
           <div className="text-2xl font-semibold text-[var(--sage)] tabular-nums">
-            {totalSolidAll}
+            {totalMasteredAll}
             <span className="text-xs font-normal text-[var(--text-faint)] ml-1">
               / {CONCEPTS.length}
             </span>
           </div>
         </div>
         <div className="rounded-xl glass-panel p-4 space-y-0.5">
-          <div className="text-[11px] font-medium text-[var(--text-faint)]">Flagged Roots</div>
+          <div className="text-[11px] font-medium text-[var(--text-faint)]">Flagged</div>
           <div className="text-2xl font-semibold text-[var(--amber)] tabular-nums">
             {weakQueue.length}
           </div>
         </div>
         <div className="rounded-xl glass-panel p-4 space-y-0.5">
-          <div className="text-[11px] font-medium text-[var(--text-faint)]">Active Misconceptions</div>
+          <div className="text-[11px] font-medium text-[var(--text-faint)]">Misconceptions</div>
           <div className="text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
             {mistakes.length}
           </div>
         </div>
         <div className="rounded-xl glass-panel p-4 space-y-0.5">
-          <div className="text-[11px] font-medium text-[var(--text-faint)]">Notes &amp; Saved</div>
+          <div className="text-[11px] font-medium text-[var(--text-faint)]">Saved</div>
           <div className="text-2xl font-semibold text-[var(--text-primary)] tabular-nums">
             {Object.keys(notes).length + bridgeCards.length + generatedList.length}
           </div>
@@ -278,17 +277,18 @@ export function MySemesterView() {
                   : `${yearObj.label} (${yearObj.sems}) · ${list.length} concepts`}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-              <span className="px-2 py-0.5 rounded bg-[var(--sage-soft)] text-[var(--sage)] border border-[var(--sage-border)]">
-                {solid} Solid ({solidPct}%)
-              </span>
-              <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]">
-                {clear} Clear ({clearPct}%)
-              </span>
-              <span className="px-2 py-0.5 rounded bg-[var(--amber-soft)] text-[var(--amber)] border border-[var(--amber-border)]">
-                {refresh} Refresh ({refreshPct}%)
-              </span>
-            </div>
+            <span className="font-mono text-xs text-[var(--text-secondary)] tabular-nums">
+              {masteredPct}% mastered
+            </span>
+          </div>
+
+          <div
+            className="h-1.5 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden flex"
+            role="img"
+            aria-label={`Mastery progress: ${mastered} mastered, ${inReview} in review out of ${list.length}`}
+          >
+            <div className="bg-[var(--sage)] h-full transition-all duration-300" style={{ width: `${masteredPct}%` }} />
+            <div className="bg-[var(--amber)] h-full transition-all duration-300" style={{ width: `${reviewPct}%` }} />
           </div>
 
           <ReadinessRings
@@ -298,25 +298,14 @@ export function MySemesterView() {
             highestUnlockedSem={highestUnlockedSem}
           />
 
-          <div
-            className="h-2 w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden flex"
-            role="img"
-            aria-label={`Mastery progress: ${solid} solid, ${clear} getting clear, ${refresh} needs refresh out of ${list.length}`}
-          >
-            <div className="bg-[var(--sage)] h-full transition-all duration-300" style={{ width: `${solidPct}%` }} />
-            <div className="bg-[var(--accent)] h-full transition-all duration-300" style={{ width: `${clearPct}%` }} />
-            <div className="bg-[var(--amber)] h-full transition-all duration-300" style={{ width: `${refreshPct}%` }} />
-          </div>
-
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
                   { id: 'all', label: `All (${list.length})` },
-                  { id: 'solid', label: `Solid (${solid})` },
-                  { id: 'getting_clear', label: `Clear (${clear})` },
-                  { id: 'refresh', label: `Refresh (${refresh})` },
-                  { id: 'untagged', label: `Untagged (${list.length - solid - clear - refresh})` },
+                  { id: 'mastered', label: `Mastered (${mastered})` },
+                  { id: 'review', label: `Review (${inReview})` },
+                  { id: 'untagged', label: `Untagged (${untagged})` },
                 ] as const
               ).map((f) => (
                 <button
@@ -344,7 +333,7 @@ export function MySemesterView() {
                   type="search"
                   value={checklistSearch}
                   onChange={(e) => setChecklistSearch(e.target.value)}
-                  placeholder="Filter list…"
+                  placeholder="Filter…"
                   aria-label="Filter concepts in progress list"
                   className="h-8 w-44 pl-8 pr-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
                 />
@@ -354,7 +343,7 @@ export function MySemesterView() {
                 onClick={() => setShowAll((s) => !s)}
                 className="text-xs font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
               >
-                {showAll ? `${yearObj.label} only` : `Show all ${CONCEPTS.length}`}
+                {showAll ? `Stage ${yearObj.year}` : `All ${CONCEPTS.length}`}
               </button>
             </div>
           </div>
@@ -404,35 +393,32 @@ export function MySemesterView() {
                         <span>Locked</span>
                       </span>
                     ) : (
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] shrink-0">
                         {(
                           [
                             {
-                              id: 'refresh',
-                              label: 'Refresh',
+                              id: 'refresh' as const,
+                              label: 'Review',
+                              isActive: st === 'refresh' || st === 'getting_clear',
                               active: 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]',
                             },
                             {
-                              id: 'getting_clear',
-                              label: 'Clear',
-                              active: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
-                            },
-                            {
-                              id: 'solid',
-                              label: 'Solid',
+                              id: 'solid' as const,
+                              label: 'Mastered',
+                              isActive: st === 'solid',
                               active: 'bg-[var(--sage-soft)] text-[var(--sage)] border-[var(--sage-border)]',
                             },
-                          ] as const
+                          ]
                         ).map((btn) => (
                           <button
                             key={btn.id}
                             type="button"
-                            aria-pressed={st === btn.id}
-                            onClick={() => void setConceptStatus(c.id, st === btn.id ? null : btn.id)}
+                            aria-pressed={btn.isActive}
+                            onClick={() => void setConceptStatus(c.id, btn.isActive ? null : btn.id)}
                             className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors duration-150 ${
-                              st === btn.id
+                              btn.isActive
                                 ? btn.active
-                                : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                                : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                             }`}
                           >
                             {btn.label}
@@ -487,14 +473,14 @@ export function MySemesterView() {
                           href={`/concept/${root.id}`}
                           className="px-3 py-1.5 rounded-lg tactile-cta font-medium"
                         >
-                          Revise →
+                          Open
                         </Link>
                         <button
                           type="button"
                           onClick={() => void resolveWeakPrerequisite(root.id)}
                           className="px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] font-medium"
                         >
-                          Clear
+                          Dismiss
                         </button>
                       </div>
                     </div>

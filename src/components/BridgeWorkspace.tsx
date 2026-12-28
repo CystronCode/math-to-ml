@@ -51,7 +51,6 @@ import { getDailyLifeExample } from '@/lib/masteryModel';
 import type {
   Concept,
   ExplanationMode,
-  MasteryStatus,
   ProofStep,
   QuizQuestion,
   SelfLevel,
@@ -273,6 +272,22 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
   }, [concept.id]);
 
   useEffect(() => {
+    const onToggleTutor = () => setTutorOpen((s) => !s);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setTutorOpen((s) => !s);
+      }
+    };
+    window.addEventListener('mathtoml:toggle-studio-tutor', onToggleTutor);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mathtoml:toggle-studio-tutor', onToggleTutor);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!readinessOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setReadinessOpen(false);
@@ -306,10 +321,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
 
   const handleLabMissionVerified = useCallback(() => {
     markMissionCompleted(missionKey, concept.id, concept.prereqs);
-    if (!progress[concept.id] || progress[concept.id] === 'refresh') {
-      void setConceptStatus(concept.id, 'getting_clear');
-    }
-  }, [missionKey, concept.id, concept.prereqs, markMissionCompleted, progress, setConceptStatus]);
+  }, [missionKey, concept.id, concept.prereqs, markMissionCompleted]);
 
   async function handleSubmitReadiness() {
     let score = 0;
@@ -336,10 +348,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     const profile = getReadinessProfile(selfLevel, score);
     const ratio = score / Math.max(1, quiz.length);
 
-    if (ratio >= 0.8) {
+    if (ratio >= 0.7) {
       await setConceptStatus(concept.id, 'solid');
-    } else if (ratio >= 0.5) {
-      await setConceptStatus(concept.id, 'getting_clear');
     } else {
       await setConceptStatus(concept.id, 'refresh');
     }
@@ -401,51 +411,84 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
     return <SemesterLockGate concept={concept} lockState={lockState} />;
   }
 
-  const statusButtons: Array<{ id: MasteryStatus; label: string; activeCls: string }> = [
+  // Binary mastery state (legacy 'getting_clear' maps to 'review' for DB/storage compatibility)
+  const isMastered = currentStatus === 'solid';
+  const isReview = currentStatus === 'refresh' || currentStatus === 'getting_clear';
+
+  const statusButtons: Array<{
+    id: 'refresh' | 'solid';
+    label: string;
+    active: boolean;
+    activeCls: string;
+  }> = [
     {
       id: 'refresh',
-      label: 'Refresh',
+      label: 'Review',
+      active: isReview,
       activeCls: 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]',
     },
     {
-      id: 'getting_clear',
-      label: 'Clear',
-      activeCls: 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]',
-    },
-    {
       id: 'solid',
-      label: 'Solid',
+      label: 'Mastered',
+      active: isMastered,
       activeCls: 'bg-[var(--sage-soft)] text-[var(--sage)] border-[var(--sage-border)]',
     },
   ];
 
   return (
     <div className="view-fade space-y-5 pb-12">
-      {/* Streamlined Studio Header */}
-      <div className="rounded-xl glass-panel p-5 space-y-4">
+      {/* Compact Single-Card Studio Header (reference-inspired, no 4-row stack) */}
+      <div className="rounded-xl glass-panel px-5 py-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/map"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150 shrink-0"
+              aria-label="Back to Map"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150 shrink-0"
             >
-              <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>Map</span>
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
             </Link>
-            <span className="text-[var(--text-faint)]">/</span>
-            <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-              {concept.track}
-            </span>
+            <div className="min-w-0">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-faint)] truncate">
+                {concept.track}
+              </div>
+              <h1 className="text-lg sm:text-xl font-semibold text-[var(--text-primary)] leading-tight tracking-tight truncate">
+                {concept.title}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Compact Pin to Study Track (available on core concepts too) */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Binary Mastery Switcher */}
+            <div
+              className="inline-flex items-center gap-0.5 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]"
+              role="group"
+              aria-label="Tag concept mastery"
+            >
+              {statusButtons.map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  aria-pressed={btn.active}
+                  onClick={() => void setConceptStatus(concept.id, btn.active ? null : btn.id)}
+                  className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors duration-150 ${
+                    btn.active
+                      ? btn.activeCls
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+
             {!concept.isDynamic && (
               <button
                 type="button"
                 onClick={() => void handleTogglePin()}
-                title={trackStep ? 'Remove from study track' : 'Pin to study track'}
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors duration-150 ${
+                title={trackStep ? 'Remove from path' : 'Pin to path'}
+                aria-label={trackStep ? 'Remove from study path' : 'Pin to study path'}
+                className={`inline-flex items-center justify-center h-8 w-8 rounded-lg border transition-colors duration-150 ${
                   trackStep
                     ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
                     : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)]'
@@ -456,7 +499,6 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 ) : (
                   <Bookmark className="w-3.5 h-3.5" strokeWidth={1.75} />
                 )}
-                <span className="hidden sm:inline">{trackStep ? 'In Track' : 'Pin'}</span>
               </button>
             )}
 
@@ -473,7 +515,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               <ClipboardCheck className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
               <span>
                 {existingReadiness
-                  ? `Calibrated (${existingReadiness.score}/${existingReadiness.total})`
+                  ? `${existingReadiness.score}/${existingReadiness.total}`
                   : 'Verify'}
               </span>
             </button>
@@ -483,34 +525,25 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
               onClick={() => setTutorOpen((s) => !s)}
               aria-expanded={tutorOpen}
               aria-label={tutorOpen ? 'Hide AI Tutor' : 'Open AI Tutor'}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg tactile-cta text-xs font-medium"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg tactile-cta text-xs font-medium"
             >
               <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>{tutorOpen ? 'Hide Tutor' : 'AI Tutor'}</span>
+              <span>{tutorOpen ? 'Hide AI' : 'AI Tutor'}</span>
             </button>
           </div>
         </div>
 
-        <div className="space-y-1 max-w-4xl">
-          <h1 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)] leading-tight tracking-tight">
-            {concept.title}
-          </h1>
-          <p className="text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            {deepDive.ahaBridge}
-          </p>
-        </div>
-
-        {/* Studio Tabs + Inline Mastery Switcher + Quiet Adaptive Lens */}
-        <div className="pt-3 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
+        {/* Single quiet underline tab row inside header */}
+        <div className="pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             aria-label="Workspace sections"
-            className="flex items-center gap-1 p-0.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] overflow-x-auto no-scrollbar max-w-full"
+            className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-full"
           >
             {(
               [
                 { n: 1 as const, title: 'Connect & Simulate' },
-                { n: 2 as const, title: 'Behind the Code & Practice' },
+                { n: 2 as const, title: 'Behind the Code' },
                 { n: 3 as const, title: 'Lineage & Sources' },
               ] as const
             ).map((tab) => {
@@ -526,7 +559,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   onClick={() => setActiveTab(tab.n)}
                   className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0 ${
                     selected
-                      ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
                   }`}
                 >
@@ -536,47 +569,19 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Inline quick mastery tag right inside the studio */}
-            <div
-              className="inline-flex items-center gap-1"
-              role="group"
-              aria-label="Tag concept mastery"
-            >
-              {statusButtons.map((btn) => (
-                <button
-                  key={btn.id}
-                  type="button"
-                  aria-pressed={currentStatus === btn.id}
-                  onClick={() =>
-                    void setConceptStatus(concept.id, currentStatus === btn.id ? null : btn.id)
-                  }
-                  className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors duration-150 ${
-                    currentStatus === btn.id
-                      ? btn.activeCls
-                      : 'border-[var(--border-hairline)] bg-[var(--surface)] text-[var(--text-faint)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-
-            <span
-              title={adaptiveProfile.adaptationNote}
-              className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-faint)]"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-              <span>{adaptiveProfile.lensLabel}</span>
-              <span>· {Math.round(adaptiveProfile.understandingScore * 100)}%</span>
-            </span>
-          </div>
+          <span
+            title={adaptiveProfile.adaptationNote}
+            className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono text-[var(--text-faint)]"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+            <span>{Math.round(adaptiveProfile.understandingScore * 100)}%</span>
+          </span>
         </div>
       </div>
 
-      {/* Main Content + Side-by-Side Collapsible Tutor Drawer */}
-      <div className={`grid grid-cols-1 gap-5 items-start ${tutorOpen ? 'lg:grid-cols-12' : ''}`}>
-        <div className={tutorOpen ? 'lg:col-span-8 space-y-5' : 'space-y-5'}>
+      {/* Main Content — Always keeps spacious 2-column Lab; AI Tutor slides over cleanly */}
+      <div className="space-y-5">
+        <div className="space-y-5">
           {/* TAB 1: CONNECT & SIMULATE */}
           {activeTab === 1 && (
             <section
@@ -641,23 +646,33 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                {/* LEFT PANE: Equations + Unclipped Natural-Flow Explanation Tabs */}
-                <div className="xl:col-span-6 rounded-xl glass-panel p-5 space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* LEFT PANE (5/12): Equations + Compact Proof Stepper + Concise Story Tabs */}
+                <div className="lg:col-span-5 rounded-xl glass-panel p-5 space-y-4">
                   <div className="rounded-lg border border-[var(--border-hairline)] divide-y divide-[var(--border-hairline)] overflow-hidden">
-                    <div className="p-3.5 bg-[var(--surface-subtle)]/70 space-y-1">
+                    <div className="p-3 bg-[var(--surface-subtle)]/70 space-y-1">
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--terra)]">
                         Pure Mathematics
                       </div>
                       <KaTeXFormula latex={concept.mathLatex} displayMode={true} />
                     </div>
-                    <div className="p-3.5 bg-[var(--accent-soft)]/50 space-y-1">
+                    <div className="p-3 bg-[var(--accent-soft)]/50 space-y-1">
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--accent)]">
                         Inside Machine Learning
                       </div>
                       <KaTeXFormula latex={concept.mlLatex} displayMode={true} />
                     </div>
                   </div>
+
+                  {/* Proof Stepper tucked cleanly on left so simulator sliders sit above the fold */}
+                  {!concept.dynamicSim && proofSteps.length > 0 && (
+                    <VisualProofScrubber
+                      steps={proofSteps}
+                      activeStep={activeProofStep}
+                      isCustomParams={proofParamsCustom}
+                      onSelectStep={handleSelectProofStep}
+                    />
+                  )}
 
                   <div
                     role="tablist"
@@ -666,9 +681,9 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   >
                     {(
                       [
-                        { id: 'bridge', label: 'Math → ML Story' },
-                        { id: 'walkthrough', label: 'Step-by-Step' },
-                        { id: 'visual_guide', label: 'Reading the Plot' },
+                        { id: 'bridge', label: 'Story' },
+                        { id: 'walkthrough', label: 'Steps' },
+                        { id: 'visual_guide', label: 'Plot' },
                         { id: 'symbols', label: `Notation (${symbols.length})` },
                       ] as const
                     ).map((sec) => {
@@ -680,7 +695,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                           type="button"
                           aria-selected={active}
                           onClick={() => setStudySection(sec.id)}
-                          className={`px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors shrink-0 ${
+                          className={`px-2.5 py-2 text-xs font-medium whitespace-nowrap border-b-2 transition-colors shrink-0 ${
                             active
                               ? 'border-[var(--accent)] text-[var(--text-primary)]'
                               : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -836,8 +851,8 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   </div>
                 </div>
 
-                {/* RIGHT PANE: Interactive 2D / 3D / Dynamic Simulation Stage */}
-                <div className="xl:col-span-6 rounded-xl glass-panel p-5 space-y-4">
+                {/* RIGHT PANE (7/12): Interactive Simulation Stage — chart & sliders above the fold */}
+                <div className="lg:col-span-7 rounded-xl glass-panel p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
@@ -845,7 +860,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] transition-colors"
                     >
                       <Compass className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      <span>{showVisualCue ? 'Hide plot guide' : 'What does this plot show?'}</span>
+                      <span>{showVisualCue ? 'Hide guide' : 'Guide'}</span>
                     </button>
 
                     {can3D && (
@@ -880,20 +895,10 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                     )}
                   </div>
 
-                  {/* Concise optional caption instead of duplicate big box */}
                   {showVisualCue && (
-                    <div className="px-3 py-2.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] leading-relaxed">
+                    <div className="px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] leading-relaxed">
                       {deepDive.representation.whatItShows}
                     </div>
-                  )}
-
-                  {!concept.dynamicSim && proofSteps.length > 0 && (
-                    <VisualProofScrubber
-                      steps={proofSteps}
-                      activeStep={activeProofStep}
-                      isCustomParams={proofParamsCustom}
-                      onSelectStep={handleSelectProofStep}
-                    />
                   )}
 
                   {concept.dynamicSim ? (
@@ -1004,7 +1009,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                       disabled={hintsRevealed >= 3}
                       className="h-8 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] disabled:opacity-50 text-xs font-medium text-[var(--text-primary)]"
                     >
-                      {hintsRevealed >= 3 ? 'All 3 hints shown' : `Reveal hint (${hintsRevealed}/3)`}
+                      {hintsRevealed >= 3 ? 'Hints shown' : `Hint (${hintsRevealed}/3)`}
                     </button>
                   </div>
 
@@ -1048,7 +1053,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                         }
                         className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                       >
-                        <span>Verify with AI Tutor</span>
+                        <span>Verify</span>
                       </button>
                       {hintsRevealed >= 3 && (
                         <span className="text-xs text-[var(--text-secondary)] leading-relaxed">
@@ -1073,7 +1078,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                         onClick={() => void handleSaveNote()}
                         className="h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:border-[var(--accent-border)] text-[var(--text-primary)] text-xs font-medium"
                       >
-                        {savingNote ? 'Saving…' : 'Save note'}
+                        {savingNote ? 'Saving…' : 'Save'}
                       </button>
                     </div>
                     <textarea
@@ -1267,21 +1272,17 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
           })()}
         </div>
 
-        {/* Collapsible Workspace-Level Tutor Drawer */}
-        {tutorOpen && (
-          <div className="lg:col-span-4">
-            <AgenticTutorDrawer
-              concept={concept}
-              open={tutorOpen}
-              onClose={() => setTutorOpen(false)}
-              simParams={simParams}
-              onApplySimParams={handleApplySimParams}
-              onApplyPreset={handleApplyPreset}
-              pendingPrompt={pendingTutorPrompt}
-              onConsumePendingPrompt={() => setPendingTutorPrompt(null)}
-            />
-          </div>
-        )}
+        {/* Slide-Over AI Tutor Drawer (never squishes the 2-column Lab!) */}
+        <AgenticTutorDrawer
+          concept={concept}
+          open={tutorOpen}
+          onClose={() => setTutorOpen(false)}
+          simParams={simParams}
+          onApplySimParams={handleApplySimParams}
+          onApplyPreset={handleApplyPreset}
+          pendingPrompt={pendingTutorPrompt}
+          onConsumePendingPrompt={() => setPendingTutorPrompt(null)}
+        />
       </div>
 
       {/* Understanding Calibration Modal */}
@@ -1422,7 +1423,7 @@ export function BridgeWorkspace({ concept }: { concept: Concept }) {
                   onClick={() => void handleSubmitReadiness()}
                   className="h-9 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                 >
-                  Calibrate workspace
+                  Submit
                 </button>
               )}
             </div>

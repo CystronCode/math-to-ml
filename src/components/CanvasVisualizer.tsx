@@ -620,8 +620,8 @@ export function CanvasVisualizer({
 
     if (vizType === 'backprop') {
       const res = simulateBackprop(params);
-      const padX = 32;
-      const base = h - 30;
+      const padX = 28;
+      const base = h - 42;
       const gap = (w - padX * 2) / res.depth;
       const bw = Math.max(8, gap - 6);
       const capMax = Math.max(1.2, Math.min(4.0, ...res.magnitudes.map((m) => Math.min(4, m))));
@@ -634,7 +634,7 @@ export function CanvasVisualizer({
 
       res.magnitudes.forEach((mag, idx) => {
         const clamped = Math.min(capMax, mag);
-        const bh = Math.max(3, (clamped / capMax) * (h - 72));
+        const bh = Math.max(3, (clamped / capMax) * (h - 82));
         const x = padX + idx * gap + (gap - bw) / 2;
         ctx.fillStyle =
           mag > 2.5 ? palette.danger : mag < 0.15 ? palette.accent : palette.secondary;
@@ -654,7 +654,7 @@ export function CanvasVisualizer({
     if (vizType === 'softmax') {
       const res = simulateSoftmax(params);
       const padX = 36;
-      const base = h - 34;
+      const base = h - 42;
       const slot = (w - padX * 2) / res.probs.length;
       const bw = Math.min(62, slot - 16);
 
@@ -665,7 +665,7 @@ export function CanvasVisualizer({
       ctx.stroke();
 
       res.probs.forEach((p, idx) => {
-        const bh = Math.max(4, p * (h - 82));
+        const bh = Math.max(4, p * (h - 90));
         const x = padX + idx * slot + (slot - bw) / 2;
         ctx.fillStyle = idx === 0 ? palette.primary : palette.neutralFill;
         ctx.fillRect(x, base - bh, bw, bh);
@@ -685,7 +685,7 @@ export function CanvasVisualizer({
     if (vizType === 'attention') {
       const res = simulateAttention(params);
       const padX = 34;
-      const base = h - 34;
+      const base = h - 42;
       const slot = (w - padX * 2) / res.tokens.length;
       const bw = Math.min(26, (slot - 18) / 2);
 
@@ -697,8 +697,8 @@ export function CanvasVisualizer({
 
       res.tokens.forEach((tok, idx) => {
         const cx = padX + idx * slot + slot / 2;
-        const hScaled = Math.max(3, res.scaledWeights[idx] * (h - 82));
-        const hRaw = Math.max(3, res.unscaledWeights[idx] * (h - 82));
+        const hScaled = Math.max(3, res.scaledWeights[idx] * (h - 90));
+        const hRaw = Math.max(3, res.unscaledWeights[idx] * (h - 90));
 
         ctx.fillStyle = palette.primary;
         ctx.fillRect(cx - bw - 2, base - hScaled, bw, hScaled);
@@ -727,7 +727,7 @@ export function CanvasVisualizer({
         { label: 'Total Δf', val: res.delta, color: palette.accent },
       ];
       const maxAbs = Math.max(1.5, ...items.map((it) => Math.abs(it.val)));
-      const zeroY = h * 0.62;
+      const zeroY = h * 0.56;
       const padX = 28;
       const slot = (w - padX * 2) / items.length;
       const bw = Math.min(46, slot - 12);
@@ -739,7 +739,7 @@ export function CanvasVisualizer({
       ctx.stroke();
 
       items.forEach((it, idx) => {
-        const bh = (Math.abs(it.val) / maxAbs) * (h * 0.40);
+        const bh = (Math.abs(it.val) / maxAbs) * (h * 0.36);
         const x = padX + idx * slot + (slot - bw) / 2;
         const y = it.val >= 0 ? zeroY - bh : zeroY;
         ctx.fillStyle = it.color;
@@ -749,7 +749,7 @@ export function CanvasVisualizer({
         ctx.textAlign = 'center';
         ctx.fillText(it.val.toFixed(2), x + bw / 2, it.val >= 0 ? y - 6 : y + bh + 12);
         ctx.fillStyle = palette.textMuted;
-        ctx.fillText(it.label, x + bw / 2, h - 22);
+        ctx.fillText(it.label, x + bw / 2, h - 26);
       });
       ctx.textAlign = 'left';
       drawAxisLabels(spec.axes.x, spec.axes.y);
@@ -760,7 +760,7 @@ export function CanvasVisualizer({
       const res = simulateRLBellman(params);
       const maxV = Math.max(1, ...res.values);
       const padX = 34;
-      const base = h - 34;
+      const base = h - 42;
       const slot = (w - padX * 2) / res.values.length;
       const bw = Math.min(48, slot - 12);
 
@@ -771,7 +771,7 @@ export function CanvasVisualizer({
       ctx.stroke();
 
       res.values.forEach((v, idx) => {
-        const bh = Math.max(3, (v / maxV) * (h - 82));
+        const bh = Math.max(3, (v / maxV) * (h - 90));
         const x = padX + idx * slot + (slot - bw) / 2;
         ctx.fillStyle = idx === res.values.length - 1 ? palette.secondary : palette.primary;
         ctx.fillRect(x, base - bh, bw, bh);
@@ -790,7 +790,7 @@ export function CanvasVisualizer({
     if (vizType === 'drift_fairness') {
       const res = simulateDriftFairness(params);
       const padX = 34;
-      const base = h - 34;
+      const base = h - 42;
       const slot = (w - padX * 2) / res.pBins.length;
       const bw = Math.min(22, (slot - 10) / 2);
       const maxBin = Math.max(0.35, ...res.pBins, ...res.qBins);
@@ -803,8 +803,8 @@ export function CanvasVisualizer({
 
       res.pBins.forEach((pVal, idx) => {
         const cx = padX + idx * slot + slot / 2;
-        const hp = Math.max(3, (pVal / maxBin) * (h - 80));
-        const hq = Math.max(3, (res.qBins[idx] / maxBin) * (h - 80));
+        const hp = Math.max(3, (pVal / maxBin) * (h - 88));
+        const hq = Math.max(3, (res.qBins[idx] / maxBin) * (h - 88));
         ctx.fillStyle = palette.primary;
         ctx.fillRect(cx - bw - 1, base - hp, bw, hp);
         ctx.fillStyle = palette.accent;
@@ -919,23 +919,23 @@ export function CanvasVisualizer({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Header & Reset (No redundant subtitle bloat) */}
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-3">
+      {/* Header & Wrapping Presets + Reset */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-semibold text-[var(--text-primary)]">{spec.title}</div>
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150"
+          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors duration-150 shrink-0"
         >
           <RotateCcw className="w-3 h-3" strokeWidth={1.75} />
           <span>Reset</span>
         </button>
       </div>
 
-      {/* Horizontal Scroll Strip for Scenario Presets */}
+      {/* Wrapping Scenario Presets — zero clipping at any width */}
       <div
-        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"
+        className="flex flex-wrap items-center gap-1.5"
         role="group"
         aria-label="Simulation presets"
       >
@@ -952,53 +952,51 @@ export function CanvasVisualizer({
         ))}
       </div>
 
-      {/* Interactive Hands-On Lab Mission */}
+      {/* Compact Auto-Verifying Lab Mission Strip */}
       <div
-        className={`p-3 rounded-lg border text-xs space-y-1.5 transition-colors duration-150 ${
+        className={`px-3 py-2 rounded-lg border text-xs space-y-1 transition-colors duration-150 ${
           missionCompleted || missionSatisfied
             ? 'bg-[var(--sage-soft)] border-[var(--sage-border)]'
-            : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] border-l-2 border-l-[var(--amber)]'
+            : 'bg-[var(--amber-soft)]/50 border-[var(--amber-border)]'
         }`}
       >
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`font-mono text-[11px] font-medium ${
-              missionCompleted || missionSatisfied
-                ? 'text-[var(--sage)]'
-                : 'text-[var(--amber)]'
-            }`}
-          >
-            {missionCompleted || missionSatisfied
-              ? 'Hands-on Lab Mission · Verified'
-              : 'Hands-on Lab Mission · Manipulate parameters to verify'}
-          </span>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[var(--text-primary)] leading-snug">
+            <span
+              className={`font-mono text-[10px] uppercase tracking-wider font-semibold mr-1.5 ${
+                missionCompleted || missionSatisfied
+                  ? 'text-[var(--sage)]'
+                  : 'text-[var(--amber)]'
+              }`}
+            >
+              {missionCompleted || missionSatisfied ? 'Verified' : 'Mission'}
+            </span>
+            <MathRichText text={activeMission.prompt} />
+          </p>
           {!(missionCompleted || missionSatisfied) && (
             <button
               type="button"
               onClick={() => setShowMissionHint((v) => !v)}
-              className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+              className="text-[11px] font-medium text-[var(--accent)] hover:underline shrink-0"
             >
-              {showMissionHint ? 'Hide hint' : 'Hint'}
+              {showMissionHint ? 'Hide' : 'Hint'}
             </button>
           )}
         </div>
-        <p className="text-[var(--text-primary)] leading-relaxed">
-          <MathRichText text={activeMission.prompt} />
-        </p>
         {showMissionHint && !(missionCompleted || missionSatisfied) && (
-          <p className="text-[var(--text-secondary)]">
+          <p className="text-[11px] text-[var(--text-secondary)]">
             <MathRichText text={activeMission.hint} />
           </p>
         )}
         {(missionCompleted || missionSatisfied) && (
-          <div className="inline-flex items-center gap-1.5 font-medium text-[var(--sage)] pt-0.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--sage)]">
             <CheckCircle2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
             <MathRichText text={activeMission.successSummary} />
           </div>
         )}
       </div>
 
-      {/* Canvas Surface */}
+      {/* Canvas Surface + Compact Legend/Status */}
       <div className="rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface)]">
         <canvas
           ref={canvasRef}
@@ -1047,12 +1045,12 @@ export function CanvasVisualizer({
             setIsDraggingHandle(false);
           }}
           style={{ touchAction: isDraggingHandle ? 'none' : 'pan-y' }}
-          className={`w-full h-[240px] block ${
+          className={`w-full h-[215px] block ${
             isDraggingHandle ? 'cursor-grabbing' : hoveredHandle ? 'cursor-grab' : ''
           }`}
         />
-        <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
+        <div className="px-3 py-1.5 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
             {spec.legend.map((item) => (
               <span key={item.label} className="inline-flex items-center gap-1.5">
                 <span className={`w-2 h-2 rounded-[2px] ${legendDotColor(item.role)}`} />
@@ -1062,33 +1060,15 @@ export function CanvasVisualizer({
           </div>
           <div
             aria-live="polite"
-            className="font-mono text-xs font-medium text-[var(--accent)]"
+            className="font-mono text-[11px] font-medium text-[var(--accent)]"
           >
             {readout}
           </div>
         </div>
-        <div className="px-3 py-2 border-t border-[var(--border-hairline)] bg-[var(--surface)] text-xs text-[var(--text-secondary)] leading-relaxed flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="font-mono text-[11px] font-medium text-[var(--text-primary)] mr-1.5">
-              Example:
-            </span>
-            <MathRichText text={spec.shortExample} />
-          </div>
-          {DRAGGABLE_VIZ.has(vizType) && (
-            <span className="font-mono text-[10px] text-[var(--accent)] shrink-0">
-              Tip: Drag the highlighted point directly
-            </span>
-          )}
-        </div>
       </div>
 
-      {/* Compact Live Equation */}
-      <div className="px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)]">
-        <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
-      </div>
-
-      {/* Primary Parameters with Visible Formula-Factor Meanings */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-hairline)]">
+      {/* Primary Sliders directly beneath the chart (no extra boxes pushing sliders below the fold!) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         {primaryParams.map((p) => (
           <SimParameterCard
             key={p.key}
@@ -1108,18 +1088,33 @@ export function CanvasVisualizer({
         ))}
       </div>
 
+      {/* Compact Live Equation & Example below controls */}
+      <div className="px-3 py-2 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] text-xs text-[var(--text-secondary)] flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[var(--text-primary)] overflow-x-auto">
+          <KaTeXFormula latex={spec.formulaLatex} displayMode={false} />
+        </div>
+        {DRAGGABLE_VIZ.has(vizType) && (
+          <span className="font-mono text-[10px] text-[var(--accent)] shrink-0">
+            Drag handle
+          </span>
+        )}
+      </div>
+
+      <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed px-0.5">
+        <span className="font-mono font-medium text-[var(--text-primary)] mr-1">Example:</span>
+        <MathRichText text={spec.shortExample} />
+      </p>
+
       {/* Expandable All Parameters Drawer */}
       {secondaryParams.length > 0 && (
-        <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
+        <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface)] overflow-hidden">
           <button
             type="button"
             aria-expanded={showAllParams}
             onClick={() => setShowAllParams((prev) => !prev)}
-            className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
+            className="w-full px-3.5 py-2 flex items-center justify-between text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-subtle)] transition-colors duration-150"
           >
-            <span>
-              All Parameters ({secondaryParams.length})
-            </span>
+            <span>All Parameters ({secondaryParams.length})</span>
             {showAllParams ? (
               <ChevronUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.75} />
             ) : (

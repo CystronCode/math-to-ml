@@ -311,8 +311,8 @@ export function GlobalAdvisorDrawer() {
 
         {/* Live Context Strip */}
         <div className="px-4 py-2 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)] font-mono text-[11px] text-[var(--text-secondary)] truncate">
-          Stage {preferences.year} · {userContext.solidConcepts.length} solid ·{' '}
-          {userContext.refreshConcepts.length} refresh · {userContext.weakRoots.length} flagged
+          Stage {preferences.year} · {userContext.solidConcepts.length} mastered ·{' '}
+          {userContext.refreshConcepts.length} review · {userContext.weakRoots.length} flagged
         </div>
 
         {/* Messages */}

@@ -64,6 +64,7 @@ export function ConceptMapView() {
     weakQueue,
     masteryBeliefs,
     completedMissions,
+    curatedTrack,
     openOutsideTopicRequest,
     showToast,
   } = usePortal();
@@ -97,6 +98,7 @@ export function ConceptMapView() {
   const [isolatePath, setIsolatePath] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [checkExpanded, setCheckExpanded] = useState(false);
+  const [studyPathOpen, setStudyPathOpen] = useState(false);
 
   const initialSelected =
     (focusParam && CONCEPT_MAP[focusParam] ? focusParam : null) ??
@@ -132,11 +134,9 @@ export function ConceptMapView() {
     const flagged = weakQueue.some((w) => w.rootId === cid);
     if (flagged) return { label: 'Flagged', dot: 'bg-[var(--amber)]', text: 'text-[var(--amber)]' };
     const st = progress[cid];
-    if (st === 'solid') return { label: 'Solid', dot: 'bg-[var(--sage)]', text: 'text-[var(--sage)]' };
-    if (st === 'getting_clear')
-      return { label: 'Clear', dot: 'bg-[var(--accent)]', text: 'text-[var(--accent)]' };
-    if (st === 'refresh')
-      return { label: 'Refresh', dot: 'bg-[var(--amber)]', text: 'text-[var(--amber)]' };
+    if (st === 'solid') return { label: 'Mastered', dot: 'bg-[var(--sage)]', text: 'text-[var(--sage)]' };
+    if (st === 'refresh' || st === 'getting_clear')
+      return { label: 'Review', dot: 'bg-[var(--amber)]', text: 'text-[var(--amber)]' };
     return null;
   };
 
@@ -154,7 +154,16 @@ export function ConceptMapView() {
 
     let pool: Concept[];
     if (activeScrollTab === 'recommended') {
-      pool = frontier.adaptiveStream.map((item) => item.concept);
+      // Deduplicate hero spotlight and show unlocked concepts first
+      pool = frontier.adaptiveStream
+        .map((item) => item.concept)
+        .filter((c) => c.id !== heroConcept.id);
+      pool.sort((a, b) => {
+        const aLocked = getConceptLockState(a, CONCEPTS, progress, { isAdmin }).locked ? 1 : 0;
+        const bLocked = getConceptLockState(b, CONCEPTS, progress, { isAdmin }).locked ? 1 : 0;
+        if (aLocked !== bLocked) return aLocked - bLocked;
+        return a.sem - b.sem;
+      });
     } else if (activeScrollTab === 'all') {
       pool = CONCEPTS;
     } else {
@@ -166,7 +175,7 @@ export function ConceptMapView() {
       pool = pool.filter((c) => c.domain === pillarFilter);
     }
     return pool;
-  }, [activeScrollTab, frontier.adaptiveStream, pillarFilter, searchQuery]);
+  }, [activeScrollTab, frontier.adaptiveStream, heroConcept.id, isAdmin, pillarFilter, progress, searchQuery]);
 
   const typoHits = useMemo(
     () =>
@@ -200,10 +209,10 @@ export function ConceptMapView() {
           type: 'default',
           draggable: false,
           selectable: false,
-          position: { x: colIdx * 244, y: 0 },
+          position: { x: colIdx * 276, y: 0 },
           data: { label: `${stage.label} · ${stage.sub}` },
           style: {
-            width: 216,
+            width: 228,
             background: hdrBg,
             color: palette.textMuted,
             border: `1px solid ${hdrBorder}`,
@@ -228,10 +237,10 @@ export function ConceptMapView() {
           type: 'default',
           draggable: false,
           selectable: false,
-          position: { x: colIdx * 264, y: 0 },
+          position: { x: colIdx * 292, y: 0 },
           data: { label: dom },
           style: {
-            width: 232,
+            width: 244,
             background: hdrBg,
             color: palette.textMuted,
             border: `1px solid ${hdrBorder}`,
@@ -251,8 +260,8 @@ export function ConceptMapView() {
       }
     }
 
-    const colStepX = mapLayout === 'semester' ? 244 : 264;
-    const cardWidth = mapLayout === 'semester' ? 216 : 232;
+    const colStepX = mapLayout === 'semester' ? 276 : 292;
+    const cardWidth = mapLayout === 'semester' ? 228 : 244;
 
     for (const [colIdx, list] of columnBuckets.entries()) {
       list.sort((a, b) => a.sem - b.sem);
@@ -265,11 +274,9 @@ export function ConceptMapView() {
         const statusColor =
           st === 'solid'
             ? palette.secondary
-            : st === 'getting_clear'
-              ? palette.primary
-              : st === 'refresh'
-                ? '#D97706'
-                : null;
+            : st === 'refresh' || st === 'getting_clear'
+              ? '#D97706'
+              : null;
 
         let bg = palette.isDark ? '#111827' : '#FFFFFF';
         let border = palette.isDark ? 'rgba(226,232,240,0.12)' : 'rgba(15,23,42,0.10)';
@@ -286,11 +293,11 @@ export function ConceptMapView() {
 
         nodes.push({
           id: c.id,
-          position: { x: colIdx * colStepX, y: 60 + rowIdx * 92 },
+          position: { x: colIdx * colStepX, y: 64 + rowIdx * 102 },
           data: {
             label: (
               <div className="text-left leading-snug">
-                <div className="flex items-center justify-between gap-2 text-[10px] font-mono opacity-75">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono opacity-80">
                   <span>Sem {c.sem}</span>
                   {statusColor && (
                     <span
@@ -304,7 +311,7 @@ export function ConceptMapView() {
                     />
                   )}
                 </div>
-                <div className="text-xs font-medium mt-0.5 line-clamp-2">{c.title}</div>
+                <div className="text-[13px] font-medium mt-0.5 line-clamp-2">{c.title}</div>
               </div>
             ),
           },
@@ -314,10 +321,10 @@ export function ConceptMapView() {
             color: palette.text,
             border: `${isSel ? 2 : 1}px solid ${border}`,
             borderRadius: 10,
-            padding: '8px 11px',
-            opacity: isDim ? 0.32 : 1,
+            padding: '9px 12px',
+            opacity: isDim ? 0.45 : 1,
             cursor: 'pointer',
-            boxShadow: isSel ? '0 2px 8px rgba(79,70,229,0.14)' : '0 1px 2px rgba(15,23,42,0.04)',
+            boxShadow: isSel ? '0 2px 10px rgba(79,70,229,0.18)' : '0 1px 2px rgba(15,23,42,0.04)',
           },
         });
       });
@@ -336,6 +343,7 @@ export function ConceptMapView() {
             : palette.gridMajor;
         edges.push({
           id: `${pid}->${c.id}`,
+          type: 'smoothstep',
           source: pid,
           target: c.id,
           animated: false,
@@ -343,7 +351,7 @@ export function ConceptMapView() {
           style: {
             stroke,
             strokeWidth: isRootEdge || isPowerEdge ? 1.8 : 1,
-            opacity: isRootEdge || isPowerEdge ? 0.92 : 0.32,
+            opacity: isRootEdge || isPowerEdge ? 0.92 : 0.24,
           },
         });
       }
@@ -354,8 +362,16 @@ export function ConceptMapView() {
 
   const selectedConcept = CONCEPT_MAP[selectedId] ?? CONCEPTS[0];
 
+  const visibleForYouCount = useMemo(
+    () => frontier.adaptiveStream.filter((item) => item.concept.id !== heroConcept.id).length,
+    [frontier.adaptiveStream, heroConcept.id]
+  );
+
+  const trackDone = curatedTrack?.steps.filter((s) => s.completed).length ?? 0;
+  const trackTotal = curatedTrack?.steps.length ?? 0;
+
   const scrollTabs: Array<{ id: ExplorerTab; label: string; count?: number }> = [
-    { id: 'recommended', label: 'For You', count: frontier.adaptiveStream.length },
+    { id: 'recommended', label: 'For You', count: visibleForYouCount },
     { id: 'all', label: 'All', count: CONCEPTS.length },
     ...SEM_STAGE_META.map((s) => ({
       id: `sem-${s.sem}` as ExplorerTab,
@@ -364,7 +380,7 @@ export function ConceptMapView() {
   ];
 
   return (
-    <section className="view-fade space-y-6 pb-10">
+    <section className="view-fade space-y-5 pb-10">
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
@@ -376,33 +392,57 @@ export function ConceptMapView() {
           </p>
         </div>
 
-        <div
-          className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs font-medium"
-          role="group"
-          aria-label="Map view mode"
-        >
-          <button
-            type="button"
-            onClick={() => setViewMode('pathway')}
-            className={`px-3 py-1.5 rounded-md transition-colors duration-150 ${
-              viewMode === 'pathway'
-                ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-            }`}
+        <div className="flex items-center gap-2">
+          {viewMode === 'pathway' && (
+            <button
+              type="button"
+              aria-expanded={studyPathOpen}
+              onClick={() => setStudyPathOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 ${
+                studyPathOpen
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" strokeWidth={1.75} />
+              <span>Path</span>
+              {trackTotal > 0 && (
+                <span className="font-mono text-[10px] opacity-80">
+                  {trackDone}/{trackTotal}
+                </span>
+              )}
+            </button>
+          )}
+
+          <div
+            className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)] p-0.5 text-xs font-medium"
+            role="group"
+            aria-label="Map view mode"
           >
-            Focus Studio
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('full_map')}
-            className={`px-3 py-1.5 rounded-md transition-colors duration-150 ${
-              viewMode === 'full_map'
-                ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-            }`}
-          >
-            Dependency Graph
-          </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('pathway')}
+              className={`px-3 py-1 rounded-md transition-colors duration-150 ${
+                viewMode === 'pathway'
+                  ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+              }`}
+            >
+              Focus
+            </button>
+            <button
+              type="button"
+              aria-label="Dependency Graph"
+              onClick={() => setViewMode('full_map')}
+              className={`px-3 py-1 rounded-md transition-colors duration-150 ${
+                viewMode === 'full_map'
+                  ? 'bg-[var(--surface)] text-[var(--text-primary)] shadow-2xs border border-[var(--border-hairline)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+              }`}
+            >
+              Graph
+            </button>
+          </div>
         </div>
       </div>
 
@@ -430,7 +470,7 @@ export function ConceptMapView() {
                 href={`/concept/${heroConcept.id}`}
                 className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg tactile-cta text-xs font-medium shrink-0 self-start md:self-center"
               >
-                <span>Open Interactive Lab</span>
+                <span>Open Lab</span>
                 <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
               </Link>
             </div>
@@ -451,18 +491,16 @@ export function ConceptMapView() {
             </div>
           </div>
 
-          {/* Goal Curator & 3-Minute Check Row (Check expands full width for clean spacing) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-            <div className={checkExpanded ? 'lg:col-span-12' : 'lg:col-span-7'}>
-              <CurationBuilderPanel />
-            </div>
-            <div className={checkExpanded ? 'lg:col-span-12' : 'lg:col-span-5'}>
-              <DailyCheckCard
-                expanded={checkExpanded}
-                onExpandedChange={setCheckExpanded}
-              />
-            </div>
-          </div>
+          {/* Slim Spaced Recall Strip (never stretches into a blank box!) */}
+          <DailyCheckCard
+            expanded={checkExpanded}
+            onExpandedChange={setCheckExpanded}
+          />
+
+          {/* Collapsible Study Path Builder (wrapping chips, zero clipping) */}
+          {studyPathOpen && (
+            <CurationBuilderPanel onClose={() => setStudyPathOpen(false)} />
+          )}
 
           {/* Unified Curriculum Explorer */}
           <div className="rounded-xl glass-panel p-5 space-y-4">
@@ -620,12 +658,18 @@ export function ConceptMapView() {
                           </div>
 
                           <p className="text-xs text-[var(--text-faint)] leading-relaxed line-clamp-2">
-                            {lockState.reason}
+                            {deep.ahaBridge}
                           </p>
                         </div>
 
-                        <div className="px-3 py-2 rounded-lg bg-[var(--surface)]/70 border border-[var(--border-hairline)] text-xs text-[var(--text-faint)] overflow-x-auto">
-                          <KaTeXFormula latex={c.mlLatex} displayMode={false} />
+                        <div className="space-y-1.5">
+                          <div className="px-3 py-2 rounded-lg bg-[var(--surface)]/70 border border-[var(--border-hairline)] text-xs text-[var(--text-faint)] overflow-x-auto">
+                            <KaTeXFormula latex={c.mlLatex} displayMode={false} />
+                          </div>
+                          <div className="text-[10px] font-mono text-[var(--text-faint)] flex items-center gap-1">
+                            <Lock className="w-2.5 h-2.5 shrink-0" strokeWidth={1.75} />
+                            <span className="truncate">Finish Sem {lockState.blockingSem} ({lockState.remainingCount} left)</span>
+                          </div>
                         </div>
                       </div>
                     );
@@ -709,7 +753,7 @@ export function ConceptMapView() {
                     href={`/topic/${slugifyTopic(searchQuery.trim()) || 'topic'}`}
                     className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg tactile-cta font-medium"
                   >
-                    <span>Open Dynamic Lab</span>
+                    <span>Open Lab</span>
                     <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </Link>
                 </div>
@@ -743,7 +787,7 @@ export function ConceptMapView() {
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    By Sem 1–7
+                    Sem 1–7
                   </button>
                   <button
                     type="button"
@@ -754,7 +798,7 @@ export function ConceptMapView() {
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    By Math Pillar
+                    Pillar
                   </button>
                 </div>
 
@@ -779,7 +823,7 @@ export function ConceptMapView() {
                     onChange={(e) => setIsolatePath(e.target.checked)}
                     className="accent-[var(--accent)]"
                   />
-                  <span>Isolate lineage</span>
+                  <span>Isolate</span>
                 </label>
               </div>
 
@@ -799,7 +843,7 @@ export function ConceptMapView() {
               </div>
             </div>
 
-            <div className="h-[420px] sm:h-[580px] w-full bg-[var(--canvas)]">
+            <div className="h-[520px] sm:h-[620px] w-full bg-[var(--canvas)]">
               <ReactFlow
                 nodes={rfNodes}
                 edges={rfEdges}
@@ -905,7 +949,7 @@ export function ConceptMapView() {
                   href={`/concept/${selectedConcept.id}`}
                   className="w-full h-9 rounded-lg tactile-cta text-xs font-medium flex items-center justify-center gap-1.5"
                 >
-                  <span>Open Interactive Lab</span>
+                  <span>Open Lab</span>
                   <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </Link>
               );

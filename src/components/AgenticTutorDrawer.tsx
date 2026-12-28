@@ -321,7 +321,7 @@ export function AgenticTutorDrawer({
         <div
           aria-hidden="true"
           onClick={() => setExpanded(false)}
-          className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px]"
+          className="fixed inset-0 z-40 bg-slate-950/20"
         />
       )}
       <aside
@@ -329,7 +329,7 @@ export function AgenticTutorDrawer({
         className={
           expanded
             ? 'popover-enter fixed inset-4 sm:inset-6 lg:inset-y-8 lg:inset-x-auto lg:left-1/2 lg:-translate-x-1/2 lg:w-[min(820px,92vw)] z-50 flex flex-col rounded-xl bg-[var(--surface-elevated)] backdrop-blur-xl border border-[var(--border-strong)] shadow-2xl overflow-hidden'
-            : 'view-fade fixed inset-x-0 bottom-0 z-40 h-[78dvh] lg:static lg:h-auto lg:min-h-[580px] lg:max-h-[calc(100dvh-48px)] lg:sticky lg:top-6 flex flex-col rounded-t-xl lg:rounded-xl glass-panel overflow-hidden'
+            : 'popover-enter fixed top-14 md:top-0 right-0 bottom-0 z-50 w-[400px] max-w-[100vw] flex flex-col bg-[var(--surface-elevated)] backdrop-blur-xl border-l border-[var(--border-strong)] shadow-2xl overflow-hidden'
         }
       >
         {/* Unified Drawer Header */}

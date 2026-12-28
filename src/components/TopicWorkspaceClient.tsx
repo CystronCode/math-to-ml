@@ -190,13 +190,13 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
             onClick={() => void generateWorkspace(customFocus, true)}
             className="h-9 px-4 rounded-lg tactile-cta font-medium"
           >
-            Retry generation
+            Retry
           </button>
           <Link
             href="/map"
             className="inline-flex items-center h-9 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)] font-medium"
           >
-            Back to Map
+            Map
           </Link>
         </div>
       </div>
@@ -271,12 +271,12 @@ export function TopicWorkspaceClient({ slug, initialConcept }: TopicWorkspaceCli
             {isPinned ? (
               <>
                 <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>In My Track</span>
+                <span>Pinned</span>
               </>
             ) : (
               <>
                 <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>Pin to Track</span>
+                <span>Pin</span>
               </>
             )}
           </button>

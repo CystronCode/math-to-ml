@@ -38,7 +38,11 @@ export function DailyCheckCard({
       !getConceptLockState(c, CONCEPTS, progress, { isAdmin }).locked;
     const firstWeak = weakQueue[0]?.rootId ? CONCEPT_MAP[weakQueue[0].rootId] : null;
     if (firstWeak && isUnlocked(firstWeak)) return firstWeak;
-    const firstRefresh = CONCEPTS.find((c) => progress[c.id] === 'refresh' && isUnlocked(c));
+    const firstRefresh = CONCEPTS.find(
+      (c) =>
+        (progress[c.id] === 'refresh' || progress[c.id] === 'getting_clear') &&
+        isUnlocked(c)
+    );
     if (firstRefresh) return firstRefresh;
     const firstUnfinished = CONCEPTS.find((c) => progress[c.id] !== 'solid' && isUnlocked(c));
     if (firstUnfinished) return firstUnfinished;
@@ -124,27 +128,26 @@ export function DailyCheckCard({
   }
 
   return (
-    <div className="rounded-xl glass-panel p-4 sm:p-5 h-full flex flex-col justify-between gap-4">
+    <div className="rounded-xl glass-panel px-4 py-3 sm:px-5 flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
-            <Zap className="w-4 h-4" strokeWidth={1.75} />
+          <div className="w-7 h-7 rounded-lg bg-[var(--amber-soft)] border border-[var(--amber-border)] text-[var(--amber)] flex items-center justify-center shrink-0">
+            <Zap className="w-3.5 h-3.5" strokeWidth={1.75} />
           </div>
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[var(--amber)]">
-              3-Minute Adaptive Check · {weakQueue[0] ? 'Priority gap' : 'Spaced recall'}
-            </div>
-            <div className="text-sm font-semibold text-[var(--text-primary)] truncate">
-              <Link
-                href={`/concept/${targetConcept.id}`}
-                className="hover:text-[var(--accent)] transition-colors"
-              >
-                {targetConcept.title}
-              </Link>{' '}
-              <span className="font-mono text-[11px] font-normal text-[var(--text-faint)]">
-                Sem {targetConcept.sem}
-              </span>
-            </div>
+          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs sm:text-[13px]">
+            <span className="font-medium text-[var(--amber)]">
+              3-Min Recall
+            </span>
+            <span className="text-[var(--text-faint)]">·</span>
+            <Link
+              href={`/concept/${targetConcept.id}`}
+              className="font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors truncate"
+            >
+              {targetConcept.title}
+            </Link>
+            <span className="font-mono text-[11px] text-[var(--text-faint)]">
+              Sem {targetConcept.sem}
+            </span>
           </div>
         </div>
 
@@ -160,7 +163,7 @@ export function DailyCheckCard({
             </>
           ) : (
             <>
-              <span>Start check</span>
+              <span>Start</span>
               <ArrowRight className="w-3.5 h-3.5 text-[var(--amber)]" strokeWidth={1.75} />
             </>
           )}
@@ -251,7 +254,7 @@ export function DailyCheckCard({
                     className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-primary)]"
                   >
                     <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>New check</span>
+                    <span>Retry</span>
                   </button>
                 ) : (
                   <button
@@ -261,7 +264,7 @@ export function DailyCheckCard({
                     className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg tactile-cta disabled:opacity-50 text-xs font-medium"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>Check answers</span>
+                    <span>Check</span>
                   </button>
                 )}
               </div>

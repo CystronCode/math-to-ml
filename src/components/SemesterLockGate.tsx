@@ -36,7 +36,7 @@ export function SemesterLockGate({ concept, lockState }: SemesterLockGateProps) 
       <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
         {lockState.reason} You can preview this concept&apos;s card on the map anytime, and it
         opens automatically once you mark every prerequisite semester concept as{' '}
-        <strong className="text-[var(--text-primary)]">Solid</strong>.
+        <strong className="text-[var(--text-primary)]">Mastered</strong>.
       </p>
 
       {lockState.blockingConcepts.length > 0 && (
@@ -73,9 +73,10 @@ export function SemesterLockGate({ concept, lockState }: SemesterLockGateProps) 
         {nextConcept && (
           <Link
             href={`/concept/${nextConcept.id}`}
+            title={`Continue: ${nextConcept.title}`}
             className="inline-flex items-center gap-2 h-9 px-4 rounded-lg tactile-cta text-xs font-medium"
           >
-            <span>Continue: {nextConcept.title}</span>
+            <span>Continue</span>
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </Link>
         )}
@@ -84,7 +85,7 @@ export function SemesterLockGate({ concept, lockState }: SemesterLockGateProps) 
           className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-primary)] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
-          <span>Back to Map</span>
+          <span>Map</span>
         </Link>
       </div>
     </section>

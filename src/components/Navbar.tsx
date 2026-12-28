@@ -136,7 +136,11 @@ export function Navbar() {
   const displaySub = user?.email || 'Guest · Saved locally';
 
   const toggleAdvisor = () => {
-    window.dispatchEvent(new CustomEvent('mathtoml:toggle-advisor'));
+    if (isStudioPage) {
+      window.dispatchEvent(new CustomEvent('mathtoml:toggle-studio-tutor'));
+    } else {
+      window.dispatchEvent(new CustomEvent('mathtoml:toggle-advisor'));
+    }
   };
 
   const toggleTheme = () => {
@@ -320,23 +324,30 @@ export function Navbar() {
             )}
           </nav>
 
-          {/* AI Advisor CTA (hidden inside studio routes matching AppShell) */}
-          {!isStudioPage && (
-            <div className="pt-3 mt-2 border-t border-[var(--border-hairline)]">
-              <button
-                type="button"
-                onClick={toggleAdvisor}
-                aria-label="Open Math-to-AI Study Advisor"
-                title="AI Advisor"
-                className={`w-full h-9 rounded-xl bg-[var(--accent-soft)] hover:bg-[var(--accent)] border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-ink)] flex items-center gap-2 transition-colors duration-150 ${
-                  collapsed ? 'justify-center px-0' : 'px-3'
-                }`}
-              >
+          {/* AI Tutor / Advisor CTA (consistent across all routes) */}
+          <div className="pt-3 mt-2 border-t border-[var(--border-hairline)]">
+            <button
+              type="button"
+              onClick={toggleAdvisor}
+              aria-label={isStudioPage ? 'Open AI Study Tutor' : 'Open Math-to-AI Study Advisor'}
+              title={isStudioPage ? 'AI Tutor (Ctrl J)' : 'AI Advisor'}
+              className={`w-full h-9 rounded-xl bg-[var(--accent-soft)] hover:bg-[var(--accent)] border border-[var(--accent-border)] text-xs font-medium text-[var(--accent)] hover:text-[var(--accent-ink)] flex items-center transition-colors duration-150 ${
+                collapsed ? 'justify-center px-0' : 'justify-between px-3 gap-2'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
                 <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-                {!collapsed && <span className="truncate">AI Advisor</span>}
-              </button>
-            </div>
-          )}
+                {!collapsed && (
+                  <span className="truncate">{isStudioPage ? 'AI Tutor' : 'AI Advisor'}</span>
+                )}
+              </span>
+              {!collapsed && isStudioPage && (
+                <kbd className="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--border-hairline)] font-mono text-[10px] text-[var(--text-faint)] leading-none shrink-0">
+                  Ctrl J
+                </kbd>
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Bottom Utility Stack */}
@@ -556,16 +567,14 @@ export function Navbar() {
             >
               <Search className="w-4 h-4" strokeWidth={1.75} />
             </button>
-            {!isStudioPage && (
-              <button
-                type="button"
-                onClick={toggleAdvisor}
-                aria-label="Open Math-to-AI Study Advisor"
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]"
-              >
-                <Sparkles className="w-4 h-4" strokeWidth={1.75} />
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={toggleAdvisor}
+              aria-label={isStudioPage ? 'Open AI Study Tutor' : 'Open Math-to-AI Study Advisor'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)]"
+            >
+              <Sparkles className="w-4 h-4" strokeWidth={1.75} />
+            </button>
             <button
               type="button"
               onClick={toggleTheme}

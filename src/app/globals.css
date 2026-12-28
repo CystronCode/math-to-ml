@@ -210,7 +210,8 @@ body {
     oklch(0.93 0.075 152) 48%,
     oklch(0.91 0.065 215) 100%
   );
-  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 .dark .spatial-mesh-bg {
@@ -219,7 +220,8 @@ body {
     radial-gradient(ellipse 68% 48% at 12% -6%, var(--mesh-orb-1), transparent 65%),
     radial-gradient(ellipse 58% 42% at 88% 4%, var(--mesh-orb-2), transparent 65%),
     radial-gradient(ellipse 52% 45% at 50% 96%, var(--mesh-orb-3), transparent 70%);
-  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
 }
 
 /* Spatial Glassmorphism & Tactile Clay-Glass Primitives */

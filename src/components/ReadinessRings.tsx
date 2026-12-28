@@ -98,7 +98,7 @@ export function ReadinessRings({
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
               }`}
             >
-              By Semester
+              Semester
             </button>
             <button
               type="button"
@@ -109,7 +109,7 @@ export function ReadinessRings({
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
               }`}
             >
-              By Math Pillar
+              Pillar
             </button>
           </div>
         </div>
@@ -141,14 +141,14 @@ export function ReadinessRings({
       </div>
 
       {groupBy === 'semester' ? (
-        <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar masked-edges-x pb-0.5">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
           {semesterItems.map((item) => {
             const locked = item.sem > highestUnlockedSem;
             return (
               <div
                 key={item.sem}
-                className={`min-w-[132px] shrink-0 flex items-center gap-2.5 p-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/75 ${
-                  locked ? 'opacity-65' : ''
+                className={`min-w-[116px] shrink-0 flex items-center gap-2 p-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/75 ${
+                  locked ? 'opacity-60' : ''
                 }`}
               >
                 <RingSvg pct={item.pct} locked={locked} />
@@ -157,7 +157,7 @@ export function ReadinessRings({
                     Sem {item.sem}
                   </div>
                   <div className="text-[11px] font-mono text-[var(--text-secondary)] tabular-nums">
-                    {locked ? 'Locked' : `${item.solid}/${item.total} solid`}
+                    {locked ? 'Locked' : `${item.solid}/${item.total}`}
                   </div>
                 </div>
               </div>
@@ -177,7 +177,7 @@ export function ReadinessRings({
                   {item.domain}
                 </div>
                 <div className="text-[11px] font-mono text-[var(--text-secondary)] tabular-nums">
-                  {item.solid}/{item.total} solid
+                  {item.solid}/{item.total} mastered
                 </div>
               </div>
             </div>
