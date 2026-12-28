@@ -117,7 +117,18 @@ function sanitizeProposedActions(
     } else if (act.type === 'open_dynamic_topic') {
       const slug = slugifyTopic(act.slug || act.topic);
       if (!slug) continue;
-      valid.push({ ...act, slug });
+      // If this topic already exists as a core Sem 1–7 concept, route directly instead of generating a duplicate dynamic lab
+      if (CONCEPT_MAP[slug]) {
+        valid.push({
+          id: act.id,
+          type: 'jump_to_prereq',
+          label: `Open ${CONCEPT_MAP[slug].title}`,
+          reason: act.reason,
+          conceptId: slug,
+        });
+      } else {
+        valid.push({ ...act, slug });
+      }
     } else if (act.type === 'open_bridge_card') {
       valid.push(act);
     }
@@ -541,6 +552,9 @@ Pedagogy & Formatting Rules:
 - Keep composite variable names strictly consistent across equations (e.g. L = f(z), z = g(a), a = h(W) => dL/dW = (dL/dz)(dz/da)(da/dW)).
 - Do NOT include PyTorch/NumPy code blocks unless the student explicitly asks for code or implementation. For "in depth" math questions, give a clean derivation and intuition first.
 - When asked for a hand-calculation exercise, present the setup and prompt ONLY—do NOT include the solution sketch in the same reply. Offer quickReplies like "Show hint" and "Check solution".
+- Answer simple arithmetic or foundational math questions (like "what is 2+2") briefly and helpfully instead of refusing them—then gently tie back to the active concept if relevant.
+- Keep "quickReplies" strictly contextual to the student's immediately preceding question and the active chapter (do NOT randomly jump to unrelated chapters unless the student asked).
+- Never use "open_dynamic_topic" for built-in core concepts (matrices, chain-rule, jacobians, eigenvalues, gradient, lagrange, dot-product, bayes, random-vars, grad-descent, perceptron, backprop, activations, softmax, cnn, rnn, pca, svm, self-attention, vae-diffusion, matrix-calc, svd, hessians, info-theory)—use "jump_to_prereq" instead.
 ${intent === 'advisor' ? `Mode: Global Study Advisor. Core concept IDs: ${allCoreIds}` : `Active concept: "${concept?.title ?? outsideTopic}" (${concept?.domain ?? 'Dynamic Topic'}).`}
 ${styleDigest} ${simDigest} ${weakDigest}
 Return ONLY valid JSON:

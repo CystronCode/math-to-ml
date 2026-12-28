@@ -201,8 +201,10 @@ function tokenizeMathAndCode(rawInput: string): Segment[] {
 }
 
 function renderFormattedInline(text: string, keyPrefix: string): React.ReactNode[] {
-  // Strip markdown heading hashes at start of lines cleanly
-  const normalized = text.replace(/(^|\n)#{1,4}\s+/g, '$1');
+  // Strip markdown heading hashes at start of lines and fix mismatched "*Title**" -> "**Title**"
+  const normalized = text
+    .replace(/(^|\n)#{1,4}\s+/g, '$1')
+    .replace(/(^|[\s(])\*([^*\n]{2,120})\*\*(?=[\s.,;:!?)]|$)/g, '$1**$2**');
   const parts = normalized.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g);
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
